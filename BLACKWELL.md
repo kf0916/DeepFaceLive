@@ -37,8 +37,18 @@ Code changes:
 - `xlib/onnxruntime/InferenceSession.py` — call `rt.preload_dlls()` before creating
   CUDA sessions (ORT >= 1.19 no longer preloads CUDA/DNN DLLs automatically).
 - `xlib/qtpatched/QFaceDetector.py` — `np.int` -> `np.int32` (removed in numpy 1.24+).
+- `from collections import Iterable` -> `from collections.abc import Iterable` in 9 modules
+  (`collections.Iterable` was removed in Python 3.10).
 - `torch.load(..., weights_only=True)` where required by torch >= 2.6 default.
 - `test_blackwell.py` — standalone smoke test for Blackwell GPUs.
+
+Packaging notes (`WindowsBuilder.py`):
+
+- torch must be installed with `--index-url https://download.pytorch.org/whl/cu128`;
+  with only `-f` (find-links) pip silently picks the **CPU-only** PyPI wheel on Windows.
+- The embedded MSVC runtime (`msvc.zip`, msvcp140 14.13) is refreshed from
+  `C:\Windows\System32` after package install: onnxruntime-gpu 1.26 will not import
+  with the old runtime ("DLL load failed while importing onnxruntime_pybind11_state").
 
 `.dfm` model files are plain ONNX models (no custom ops), so they work unchanged
 with the newer ONNX Runtime.
@@ -59,7 +69,8 @@ DFM Keanu_Reeves_320            OK - 15.3 ms/frame (~65 fps)
 
 ```
 # rebuild the standalone package for Blackwell
-python build\windows\WindowsBuilder.py run --cuda-device 0 --commit-id dev
+python build\windows\WindowsBuilder.py --build-type dfl-windows ^
+       --release-dir Builds\DeepFaceLive_NVIDIA --cache-dir _cache --backend cuda
 
 # quick GPU sanity check
 python test_blackwell.py

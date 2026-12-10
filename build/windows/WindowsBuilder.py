@@ -484,11 +484,25 @@ def build_deepfacelive_windows(release_dir, cache_dir, python_ver='3.11.9', back
 
     if backend == 'cuda':
         # Blackwell (RTX 50 series, sm_120) requires CUDA 12.8 builds:
-        # torch 2.7+ (cu128) and onnxruntime-gpu 1.21+ (official wheels built with CUDA 12.8)
-        builder.install_pip_package('torch==2.7.1 torchvision==0.22.1 -f https://download.pytorch.org/whl/cu128')
+        # torch 2.7+ (cu128) and onnxruntime-gpu 1.21+ (official wheels built with CUDA 12.8).
+        # Note: --index-url is required, not -f: on Windows the default PyPI torch wheel is
+        # the CPU-only build and would silently win over the find-links candidates.
+        builder.install_pip_package('torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128')
         builder.install_pip_package('onnxruntime-gpu==1.26.0')
     elif backend == 'directml':
         builder.install_pip_package('onnxruntime-directml==1.24.4')
+
+    # The bundled msvc.zip ships msvcp140 14.13 which is too old for torch 2.7 and
+    # onnxruntime-gpu 1.26 (they need a VS2019+/VS2022 VC++ runtime). Refresh the
+    # embedded python's runtime DLLs from the system ones (forward compatible).
+    print('Updating embedded MSVC runtime from System32.')
+    system32_path = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'
+    for msvc_dll in ('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
+                     'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll',
+                     'vcruntime140.dll', 'vcruntime140_1.dll', 'vcruntime140_threads.dll'):
+        system_dll = system32_path / msvc_dll
+        if system_dll.exists():
+            shutil.copy(str(system_dll), str(builder.python_path / msvc_dll))
 
     builder.install_ffmpeg_binaries()
 
