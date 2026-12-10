@@ -308,8 +308,12 @@ cmd
         archiver_path = self._get_7zip_bin_path()
         archive_path = self.release_path.parent / (archive_name+'.exe')
 
-        subprocess.Popen(args='"%s" a -t7z -sfx7z.sfx -m0=LZMA2 -mx9 -mtm=off -mmt=8 "%s" "%s"' % ( \
+        # 7-Zip 19.00 requires an absolute path to the SFX module
+        sfx_module = str(self._7zip_path / '7z.sfx')
+
+        subprocess.Popen(args='"%s" a -t7z "-sfx%s" -m0=LZMA2 -mx9 -mtm=off -mmt=8 "%s" "%s"' % ( \
                                 str(archiver_path),
+                                sfx_module,
                                 str(archive_path),
                                 str(self.release_path)  ),
                             shell=True).wait()
