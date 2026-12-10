@@ -34,8 +34,12 @@ Dependency upgrades in `build/windows/WindowsBuilder.py` (and matching runtime):
 
 Code changes:
 
-- `xlib/onnxruntime/InferenceSession.py` — call `rt.preload_dlls()` before creating
-  CUDA sessions (ORT >= 1.19 no longer preloads CUDA/DNN DLLs automatically).
+- `xlib/onnxruntime/InferenceSession.py` — call `rt.preload_dlls(directory=...)` before creating
+  CUDA sessions (ORT >= 1.19 no longer preloads CUDA/DNN DLLs automatically; the bare call only
+  searches the onnxruntime/torch package dirs, so the standalone package points it at
+  `_internal\CUDA\bin` via `CUDA_BIN_PATH` set by `setenv.bat`).
+- `xlib/mp/csw/Number.py` — `isinstance(number, (int, np.int, ...))` raised
+  `module 'numpy' has no attribute 'int'` in **every** backend worker's `on_start` under numpy 1.24+.
 - `xlib/qtpatched/QFaceDetector.py` — `np.int` -> `np.int32` (removed in numpy 1.24+).
 - `from collections import Iterable` -> `from collections.abc import Iterable` in 9 modules
   (`collections.Iterable` was removed in Python 3.10).
