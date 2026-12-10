@@ -40,6 +40,9 @@ Code changes:
   `_internal\CUDA\bin` via `CUDA_BIN_PATH` set by `setenv.bat`).
 - `xlib/mp/csw/Number.py` — `isinstance(number, (int, np.int, ...))` raised
   `module 'numpy' has no attribute 'int'` in **every** backend worker's `on_start` under numpy 1.24+.
+- `xlib/qt/widgets/QXFixedLayeredImages.py` / `apps/DeepFaceLive/ui/widgets/QSliderCSWNumber.py` —
+  pass `int` where PyQt6 requires it (PyQt6 rejects floats for C++ `int` parameters, PyQt5 allowed it:
+  `QRect` float args in paintEvent, `QSlider.setValue` float args).
 - `xlib/qtpatched/QFaceDetector.py` — `np.int` -> `np.int32` (removed in numpy 1.24+).
 - `from collections import Iterable` -> `from collections.abc import Iterable` in 9 modules
   (`collections.Iterable` was removed in Python 3.10).
