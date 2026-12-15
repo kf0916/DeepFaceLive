@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Tuple
+from typing import Tuple, Union
 
 import numpy as np
 from .. import ffmpeg as lib_ffmpeg
@@ -178,24 +178,47 @@ class VideoFilePlayer(FramePlayer):
     def _on_get_frame(self, idx) -> Tuple[np.ndarray, str]:
         """
         the frames count taken from the probe can be bigger than the number of frames
-        the file really has; then the exact count is asked from ffmpeg and the frame is
-        read again - better than to show an ffmpeg error to the user
+        the file really has ( mkv / webm / flv containers without stream duration ).
+        here the last real frame is searched: stepping back geometrically and then
+        narrowing the boundary. each attempt is a cheap keyframe seek, much faster
+        than to count all frames of the file
         """
         image, err = self._ffmpeg_get_frame(idx)
         if image is not None:
             return (image, f'{self._filepath.name}_{idx:06}')
 
-        real_frame_count = lib_ffmpeg.count_packets(str(self._filepath))
-        if real_frame_count is not None and 1 <= real_frame_count < self.get_frame_count():
-            self._set_frame_count(real_frame_count)
-            idx = min(idx, real_frame_count-1)
-            image, err = self._ffmpeg_get_frame(idx)
-            if image is not None:
-                return (image, f'{self._filepath.name}_{idx:06}')
+        lo = None     # the last frame known to be present in the file
+        hi = idx      # the first frame known to be absent in the file
+        step = 1
+        while lo is None:
+            try_idx = max(idx - step, 0)
+            _image, err = self._ffmpeg_get_frame(try_idx)
+            if _image is not None:
+                image, lo = _image, try_idx
+                break
+            hi = try_idx
+            if try_idx == 0:
+                # even the first frame is absent in the file
+                return (None, f'ffmpeg error: {err}' if err is not None else 'ffmpeg error')
+            step *= 2
 
-        return (None, f'ffmpeg error: {err}' if err is not None else 'ffmpeg error')
+        while hi - lo > 1:
+            try_idx = (lo + hi)//2
+            _image, _err = self._ffmpeg_get_frame(try_idx)
+            if _image is not None:
+                image, lo = _image, try_idx
+            else:
+                hi, err = try_idx, _err
 
-    def _ffmpeg_get_frame(self, idx) -> Tuple[np.ndarray, str]:
+        self._set_frame_count(lo+1)
+        return (image, f'{self._filepath.name}_{lo:06}')
+
+    def _set_frame_count(self, frame_count):
+        # limit the '-ss' seek time to the frames the file really has
+        self._stream_duration = frame_count*(1.0/self._stream_fps)
+        return super()._set_frame_count(frame_count)
+
+    def _ffmpeg_get_frame(self, idx) -> Tuple[Union[np.ndarray,None], str]:
         """
         returns (image, error)
         """

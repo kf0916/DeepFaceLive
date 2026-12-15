@@ -242,6 +242,9 @@ class FramePlayer(Disposable):
             frame_tuple = _cached_frames.get(_frame_idx, None)
             if frame_tuple is None:
                 frame_tuple = self._on_get_frame(_frame_idx)
+                if _frame_idx != self._frame_idx:
+                    # the implementation has corrected the frame idx while fetching
+                    _frame_idx = result.new_frame_idx = self._frame_idx
                 _cached_frames[_frame_idx] = frame_tuple
                 _cached_frames_idxs.insert(0, _frame_idx)
                 if len(_cached_frames_idxs) > 5:

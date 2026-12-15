@@ -25,33 +25,6 @@ def run(args, pipe_stdin=False, pipe_stdout=False, pipe_stderr=False, quiet_stde
     return None
 
 
-def count_packets(filename, stream_type='v', stream_idx=0):
-    """
-    demux the file and count packets of the specified stream.
-    Only demuxing is performed, decoding is not needed, so it is fast.
-
-    returns int or None if failed
-    """
-    args = ['ffprobe', '-v', 'error',
-            '-select_streams', f'{stream_type}:{stream_idx}',
-            '-count_packets',
-            '-show_streams',
-            '-show_entries', 'stream=nb_read_packets',
-            '-of', 'json', filename]
-
-    try:
-        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        out, err = p.communicate()
-        streams = json.loads(out.decode('utf-8')).get('streams', [])
-        if len(streams) != 0:
-            nb_read_packets = streams[0].get('nb_read_packets', None)
-            if nb_read_packets is not None:
-                return int(nb_read_packets)
-    except Exception:
-        pass
-    return None
-
-
 def probe(filename):
     """Run ffprobe on the specified file and return a JSON representation of the output.
 
