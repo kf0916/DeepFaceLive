@@ -1,12 +1,15 @@
 from localization import L
 from resources.gfx import QXImageDB
+from xlib import player as lib_player
 from xlib import qt as qtx
 
 from ..backend import FileSource
+from ..backend.FileSource import InputType
 from .widgets.QBackendPanel import QBackendPanel
 from .widgets.QButtonCSWDynamicSingleSwitch import \
     QButtonCSWDynamicSingleSwitch
 from .widgets.QCheckBoxCSWFlag import QCheckBoxCSWFlag
+from .widgets.QDropPaths import QDropPaths
 from .widgets.QErrorCSWError import QErrorCSWError
 from .widgets.QLabelPopupInfo import QLabelPopupInfo
 from .widgets.QPathEditCSWPaths import QPathEditCSWPaths
@@ -20,7 +23,7 @@ class QFileSource(QBackendPanel):
         cs = backend.get_control_sheet()
 
         q_input_type  = QButtonCSWDynamicSingleSwitch(cs.input_type, horizontal=True, radio_buttons=True)
-        q_input_paths = QPathEditCSWPaths(cs.input_paths)
+        q_input_paths = QPathEditCSWPaths(cs.input_paths, enable_drops=False)
         q_error       = QErrorCSWError(cs.error)
 
         q_target_width_label = QLabelPopupInfo(label=L('@QFileSource.target_width'), popup_info_text=L('@QFileSource.help.target_width') )
@@ -71,3 +74,23 @@ class QFileSource(QBackendPanel):
         super().__init__(backend, L('@QFileSource.module_title'),
                          layout=main_l, content_align_top=True)
 
+        self._cs = cs
+        # video file or image folder can be dropped anywhere on this panel
+        self._drop = QDropPaths(self,
+                                on_paths=self._on_dropped_paths,
+                                feedback_lineedit=q_input_paths.get_lineedit(),
+                                exclusive=True)
+
+    def _on_dropped_paths(self, paths):
+        """ select the input type and set the dropped path """
+        cs = self._cs
+
+        path = next( (x for x in paths if x.is_dir()), None )
+        if path is None:
+            path = next( (x for x in paths
+                          if x.suffix.lower() in lib_player.VideoFilePlayer.SUPPORTED_VIDEO_FILE_SUFFIXES), None )
+        if path is None:
+            path = paths[0]
+
+        cs.input_type.select( InputType.IMAGE_SEQUENCE if path.is_dir() else InputType.VIDEO_FILE )
+        cs.input_paths.set_paths(path)

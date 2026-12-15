@@ -202,6 +202,15 @@ class Localization:
                 'ja-JP' : '通常',
                 'de-DE' : 'Normal'},
 
+    'QDropPaths.drop_here':{
+                'en-US' : 'Drop file or folder here',
+                'ru-RU' : 'Перетащите файл или папку сюда',
+                'zh-CN' : '拖放文件或文件夹到此处',
+                'es-ES' : 'Soltar archivo o carpeta aquí',
+                'it-IT' : 'Rilascia qui file o cartella',
+                'ja-JP' : 'ここにファイルまたはフォルダをドロップ',
+                'de-DE' : 'Datei oder Ordner hier ablegen'},
+
     'QFileSource.module_title':{
                 'en-US' : 'File source',
                 'ru-RU' : 'Файловый источник',

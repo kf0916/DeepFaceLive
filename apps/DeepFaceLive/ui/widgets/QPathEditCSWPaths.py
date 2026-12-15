@@ -6,18 +6,24 @@ from xlib import qt as qtx
 from xlib.mp import csw as lib_csw
 
 from .QCSWControl import QCSWControl
+from .QDropPaths import QDropPaths
 
 
 class QPathEditCSWPaths(QCSWControl):
-    def __init__(self, csw_path : lib_csw.Paths.Client, reflect_state_widgets=None):
+    def __init__(self, csw_path : lib_csw.Paths.Client, reflect_state_widgets=None,
+                       enable_drops : bool = True):
         """
         Implements lib_csw.Paths control as LineEdit with Button to manage the Path
+
+        enable_drops(False)    disable handling of the file-and-folder drops here,
+                               leave them to the parent widget
         """
         if not isinstance(csw_path, lib_csw.Paths.Client):
             raise ValueError('csw_path must be an instance of Paths.Client')
 
         self._csw_path = csw_path
         self._dlg = None
+        self._drop = None
 
         csw_path.call_on_config(self.on_csw_config)
         csw_path.call_on_paths(self._on_csw_paths)
@@ -26,6 +32,8 @@ class QPathEditCSWPaths(QCSWControl):
                                                    placeholder_text='...',
                                                    size_policy=('expanding', 'fixed'),
                                                    editingFinished=self.on_lineedit_editingFinished)
+        # drops are handled by this widget, not by the lineedit
+        lineedit.setAcceptDrops(False)
 
         btn_open = self._btn_open = qtx.QXPushButton(image=QXImageDB.folder_open_outline(color='light gray'),
                                                      tooltip_text='Open',
@@ -43,6 +51,15 @@ class QPathEditCSWPaths(QCSWControl):
                                                        fixed_size=(24,22) )
         super().__init__(csw_control=csw_path, reflect_state_widgets=reflect_state_widgets,
                          layout=qtx.QXHBoxLayout([lineedit, 2, btn_open, btn_reveal, btn_erase]) )
+
+        if enable_drops:
+            self._drop = QDropPaths(self,
+                                    on_paths=self._on_dropped_paths,
+                                    feedback_lineedit=lineedit,
+                                    is_active=csw_path.is_enabled)
+
+    def get_lineedit(self) -> qtx.QLineEdit:
+        return self._lineedit
 
     def on_csw_config(self, cfg : lib_csw.Paths.Config):
         type = cfg.get_type()
@@ -80,6 +97,14 @@ class QPathEditCSWPaths(QCSWControl):
             if directory is not None:
                 directory = str(directory)
             self._dlg = qtx.QXDirDialog(self, caption=caption, directory=directory, accepted=self._on_dlg_accepted)
+
+        if self._drop is not None:
+            is_directory = type == lib_csw.Paths.Config.Type.DIRECTORY
+            self._drop.set_options(accept_files = not is_directory,
+                                   accept_dirs  = is_directory)
+
+    def _on_dropped_paths(self, paths):
+        self._csw_path.set_paths( paths[0] )
 
     def _on_dlg_accepted(self):
         self._lineedit.setText( self._dlg.selectedFiles()[0] )

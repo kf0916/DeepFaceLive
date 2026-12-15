@@ -32,7 +32,7 @@ class VideoFilePlayer(FramePlayer):
                     ffprobe failed
                     file has no video tracks
     """
-    SUPPORTED_VIDEO_FILE_SUFFIXES = ['.avi','.mkv','.mp4']
+    SUPPORTED_VIDEO_FILE_SUFFIXES = ['.avi','.mkv','.mp4','.mov','.m4v','.webm','.flv','.wmv','.mpg','.mpeg']
 
     def __init__(self, filepath):
         self._ffmpeg_proc = None
@@ -45,7 +45,7 @@ class VideoFilePlayer(FramePlayer):
         if not filepath.is_file():
             raise Exception(f'{filepath} is not a file.')
 
-        if not filepath.suffix in VideoFilePlayer.SUPPORTED_VIDEO_FILE_SUFFIXES:
+        if not filepath.suffix.lower() in VideoFilePlayer.SUPPORTED_VIDEO_FILE_SUFFIXES:
             raise Exception(f'Supported video files: {VideoFilePlayer.SUPPORTED_VIDEO_FILE_SUFFIXES}')
 
         probe_info = lib_ffmpeg.probe (str(filepath))
