@@ -34,6 +34,10 @@ class VideoFilePlayer(FramePlayer):
     """
     SUPPORTED_VIDEO_FILE_SUFFIXES = ['.avi','.mkv','.mp4','.mov','.m4v','.webm','.flv','.wmv','.mpg','.mpeg','.gif']
 
+    # how many frames to read beyond the reported last frame in one call,
+    # used when the frames count is derived from the duration of the file
+    TAIL_FRAMES_READ_LIMIT = 500
+
     def __init__(self, filepath):
         self._ffmpeg_proc = None
 
@@ -67,11 +71,13 @@ class VideoFilePlayer(FramePlayer):
                     stream_height = int(stream_height)
                 stream_start_time = stream.get('start_time', None)
                 stream_duration   = stream.get('duration', None)
+                stream_duration_is_format = False
                 if stream_start_time is None and format_duration is not None:
                     # containers like .mkv, .webm, .flv do not always provide per-stream info
                     stream_start_time = '0'
                 if stream_duration is None and format_duration is not None:
                     stream_duration = format_duration
+                    stream_duration_is_format = True
                 stream_nb_frames = stream.get('nb_frames', None)
                 stream_fps = stream.get('avg_frame_rate', None)
                 if stream_fps is None:
@@ -86,20 +92,27 @@ class VideoFilePlayer(FramePlayer):
         stream_start_time = float(stream_start_time)
         stream_duration   = float(stream_duration)
 
+        # stream duration is the length of the video track itself,
+        # while format duration is the length of the whole file;
+        # the '-ss' seek time is counted from the first video frame,
+        # so the stream start time must not be subtracted from the stream duration
         if stream_nb_frames is not None:
             stream_frame_count = int(stream_nb_frames)
         else:
+            if stream_duration_is_format:
+                stream_duration -= stream_start_time
             # the reported duration is often a bit longer than the video track,
             # so here rounding up would add a last frame that cannot be read
-            stream_frame_count = int( (stream_duration-stream_start_time) / (1.0/stream_fps) )
+            stream_frame_count = int( stream_duration / (1.0/stream_fps) )
         stream_frame_count = max(stream_frame_count, 1)
 
         self._stream_idx = stream_v_idx
         self._stream_width = stream_width
         self._stream_height = stream_height
         self._stream_fps = stream_fps
-        self._stream_start_time = stream_start_time
-        self._stream_duration = stream_duration
+        # the frames count taken from the duration is not sure to be exact
+        self._is_frame_count_from_duration = stream_nb_frames is None
+        self._is_frame_count_tail_checked = False
         self._ffmpeg_need_restart = False
         self._ffmpeg_frame_idx = -1
 
@@ -130,10 +143,7 @@ class VideoFilePlayer(FramePlayer):
         if start_frame_number != 0:
             # -ss before -i to fast and accurate seek
             # using time instead of frame, because '-vf select' does not work correctly with some videos
-            ss_time = start_frame_number*(1.0 / self._stream_fps)
-            # seeking behind the last frame makes ffmpeg output nothing at all
-            ss_time = min(ss_time, max(0.0, self._stream_duration - 1.0/self._stream_fps))
-            args += ['-ss', str(ss_time) ]
+            args += ['-ss', str(start_frame_number*(1.0 / self._stream_fps)) ]
 
         args += ['-i', str(self._filepath),
                  '-s', f'{_width}:{_height}'
@@ -177,14 +187,28 @@ class VideoFilePlayer(FramePlayer):
 
     def _on_get_frame(self, idx) -> Tuple[np.ndarray, str]:
         """
-        the frames count taken from the probe can be bigger than the number of frames
-        the file really has ( mkv / webm / flv containers without stream duration ).
-        here the last real frame is searched: stepping back geometrically and then
-        narrowing the boundary. each attempt is a cheap keyframe seek, much faster
-        than to count all frames of the file
+        the frames count taken from the probe can differ from the number of frames
+        the file really has ( containers without exact info, like mkv / webm / flv / mpeg ).
+        here the real last frame is looking for: reading forward while the next frames
+        are still in the ffmpeg output pipe, or stepping back geometrically and then
+        narrowing the boundary when the requested frame is absent in the file
         """
         image, err = self._ffmpeg_get_frame(idx)
+
         if image is not None:
+            if self._is_frame_count_from_duration and \
+               not self._is_frame_count_tail_checked and \
+               idx == self.get_frame_count()-1:
+                # the last reported frame can be not the last frame of the file
+                frame_count = self.get_frame_count()
+                limit = frame_count + VideoFilePlayer.TAIL_FRAMES_READ_LIMIT
+                while frame_count < limit:
+                    if self._ffmpeg_get_frame(frame_count)[0] is None:
+                        break
+                    frame_count += 1
+                if frame_count > self.get_frame_count():
+                    self._set_frame_count(frame_count)
+                self._is_frame_count_tail_checked = frame_count < limit
             return (image, f'{self._filepath.name}_{idx:06}')
 
         lo = None     # the last frame known to be present in the file
@@ -210,13 +234,9 @@ class VideoFilePlayer(FramePlayer):
             else:
                 hi, err = try_idx, _err
 
+        self._is_frame_count_tail_checked = True
         self._set_frame_count(lo+1)
         return (image, f'{self._filepath.name}_{lo:06}')
-
-    def _set_frame_count(self, frame_count):
-        # limit the '-ss' seek time to the frames the file really has
-        self._stream_duration = frame_count*(1.0/self._stream_fps)
-        return super()._set_frame_count(frame_count)
 
     def _ffmpeg_get_frame(self, idx) -> Tuple[Union[np.ndarray,None], str]:
         """
