@@ -53,6 +53,7 @@ class VideoFilePlayer(FramePlayer):
         format_duration = probe_info.get('format', {}).get('duration', None)
         stream_v_idx = None
         stream_fps = None
+        stream_nb_frames = None
         stream_width = None
         stream_height = None
         for stream in probe_info['streams']:
@@ -71,6 +72,7 @@ class VideoFilePlayer(FramePlayer):
                     stream_start_time = '0'
                 if stream_duration is None and format_duration is not None:
                     stream_duration = format_duration
+                stream_nb_frames = stream.get('nb_frames', None)
                 stream_fps = stream.get('avg_frame_rate', None)
                 if stream_fps is None:
                     stream_fps = stream.get('r_frame_rate', None)
@@ -81,12 +83,23 @@ class VideoFilePlayer(FramePlayer):
         if any( x is None for x in [stream_v_idx, stream_width, stream_height, stream_start_time, stream_duration, stream_fps] ):
             raise Exception(f'Incorrect video file.')
 
-        stream_frame_count = round( ( float(stream_duration)-float(stream_start_time) ) / (1.0/stream_fps) )
+        stream_start_time = float(stream_start_time)
+        stream_duration   = float(stream_duration)
+
+        if stream_nb_frames is not None:
+            stream_frame_count = int(stream_nb_frames)
+        else:
+            # the reported duration is often a bit longer than the video track,
+            # so here rounding up would add a last frame that cannot be read
+            stream_frame_count = int( (stream_duration-stream_start_time) / (1.0/stream_fps) )
+        stream_frame_count = max(stream_frame_count, 1)
 
         self._stream_idx = stream_v_idx
         self._stream_width = stream_width
         self._stream_height = stream_height
         self._stream_fps = stream_fps
+        self._stream_start_time = stream_start_time
+        self._stream_duration = stream_duration
         self._ffmpeg_need_restart = False
         self._ffmpeg_frame_idx = -1
 
@@ -117,7 +130,10 @@ class VideoFilePlayer(FramePlayer):
         if start_frame_number != 0:
             # -ss before -i to fast and accurate seek
             # using time instead of frame, because '-vf select' does not work correctly with some videos
-            args += ['-ss', str(start_frame_number*(1.0 / self._stream_fps)) ]
+            ss_time = start_frame_number*(1.0 / self._stream_fps)
+            # seeking behind the last frame makes ffmpeg output nothing at all
+            ss_time = min(ss_time, max(0.0, self._stream_duration - 1.0/self._stream_fps))
+            args += ['-ss', str(ss_time) ]
 
         args += ['-i', str(self._filepath),
                  '-s', f'{_width}:{_height}'
@@ -160,7 +176,29 @@ class VideoFilePlayer(FramePlayer):
         self._ffmpeg_need_restart = True
 
     def _on_get_frame(self, idx) -> Tuple[np.ndarray, str]:
+        """
+        the frames count taken from the probe can be bigger than the number of frames
+        the file really has; then the exact count is asked from ffmpeg and the frame is
+        read again - better than to show an ffmpeg error to the user
+        """
+        image, err = self._ffmpeg_get_frame(idx)
+        if image is not None:
+            return (image, f'{self._filepath.name}_{idx:06}')
 
+        real_frame_count = lib_ffmpeg.count_packets(str(self._filepath))
+        if real_frame_count is not None and 1 <= real_frame_count < self.get_frame_count():
+            self._set_frame_count(real_frame_count)
+            idx = min(idx, real_frame_count-1)
+            image, err = self._ffmpeg_get_frame(idx)
+            if image is not None:
+                return (image, f'{self._filepath.name}_{idx:06}')
+
+        return (None, f'ffmpeg error: {err}' if err is not None else 'ffmpeg error')
+
+    def _ffmpeg_get_frame(self, idx) -> Tuple[np.ndarray, str]:
+        """
+        returns (image, error)
+        """
         frame_diff = idx - self._ffmpeg_frame_idx
         self._ffmpeg_frame_idx = idx
 
@@ -171,17 +209,13 @@ class VideoFilePlayer(FramePlayer):
         if self._ffmpeg_need_restart:
             self._ffmpeg_need_restart = False
             if not self._ffmpeg_restart(idx):
-                return (None, 'ffmpeg error')
+                return (None, 'cannot start ffmpeg')
             frame_diff = 1
         else:
             frame_diff = max(1, frame_diff)
 
         #frame_diff += 1
-        image, err = self._ffmpeg_next_frame(frame_diff)
-        if image is None:
-            return (None, f'ffmpeg error: {err}')
-
-        return (image, f'{self._filepath.name}_{idx:06}')
+        return self._ffmpeg_next_frame(frame_diff)
 
 
 

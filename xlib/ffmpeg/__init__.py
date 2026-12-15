@@ -1,1 +1,1 @@
-from .ffmpeg import probe, run
+from .ffmpeg import count_packets, probe, run

@@ -56,6 +56,16 @@ class FramePlayer(Disposable):
     def get_frame_count(self): return self._frame_count
     def get_frame_idx(self): return self._frame_idx
 
+    def _set_frame_count(self, frame_count):
+        """
+        correct the frames count when the initial one turns out to be wrong
+        """
+        self._frame_count = frame_count
+        self._frame_idx = min(self._frame_idx, frame_count-1)
+        self._cached_frames.clear()
+        self._cached_frames_idxs.clear()
+        return self._frame_count
+
     def get_is_autorewind(self): return self._is_autorewind
     def set_is_autorewind(self, is_autorewind):
         if not isinstance(is_autorewind, bool):
