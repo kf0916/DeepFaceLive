@@ -32,7 +32,7 @@ class VideoFilePlayer(FramePlayer):
                     ffprobe failed
                     file has no video tracks
     """
-    SUPPORTED_VIDEO_FILE_SUFFIXES = ['.avi','.mkv','.mp4','.mov','.m4v','.webm','.flv','.wmv','.mpg','.mpeg']
+    SUPPORTED_VIDEO_FILE_SUFFIXES = ['.avi','.mkv','.mp4','.mov','.m4v','.webm','.flv','.wmv','.mpg','.mpeg','.gif']
 
     def __init__(self, filepath):
         self._ffmpeg_proc = None
@@ -50,6 +50,7 @@ class VideoFilePlayer(FramePlayer):
 
         probe_info = lib_ffmpeg.probe (str(filepath))
         # Analize probe_info
+        format_duration = probe_info.get('format', {}).get('duration', None)
         stream_v_idx = None
         stream_fps = None
         stream_width = None
@@ -65,6 +66,11 @@ class VideoFilePlayer(FramePlayer):
                     stream_height = int(stream_height)
                 stream_start_time = stream.get('start_time', None)
                 stream_duration   = stream.get('duration', None)
+                if stream_start_time is None and format_duration is not None:
+                    # containers like .mkv, .webm, .flv do not always provide per-stream info
+                    stream_start_time = '0'
+                if stream_duration is None and format_duration is not None:
+                    stream_duration = format_duration
                 stream_fps = stream.get('avg_frame_rate', None)
                 if stream_fps is None:
                     stream_fps = stream.get('r_frame_rate', None)

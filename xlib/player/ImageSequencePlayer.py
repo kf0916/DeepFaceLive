@@ -31,7 +31,7 @@ class ImageSequencePlayer(FramePlayer):
         Exception   path does not exists
                     path has no image files
     """
-    SUPPORTED_IMAGE_SEQUENCE_SUFFIXES = ['.jpg','.png']
+    SUPPORTED_IMAGE_SEQUENCE_SUFFIXES = ['.jpg','.jpeg','.png','.webp','.bmp','.tif','.tiff']
 
     def __init__(self, dir_path,
                         on_error_func=None,
