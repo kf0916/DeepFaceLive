@@ -133,7 +133,7 @@ class VideoFilePlayer(FramePlayer):
 
         _target_width = self._target_width
         if _target_width == 0:
-            # auto : fix the long edge at AUTO_TARGET_LONG_EDGE ( ffmpeg -s
+            # auto : landscape sources -> 1024 wide, portrait -> 640 wide ( ffmpeg -s
             # upscales too, so small sources reach the same predictable size )
             _target_width = self._auto_target_width(self._stream_width, self._stream_height)
 

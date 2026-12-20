@@ -110,19 +110,20 @@ class FramePlayer(Disposable):
         self._on_target_width_changed()
         return self._target_width
 
-    AUTO_TARGET_LONG_EDGE = 1280
+    AUTO_TARGET_WIDTH_LANDSCAPE = 1024
+    AUTO_TARGET_WIDTH_PORTRAIT = 640
 
     def _auto_target_width(self, width, height):
         """
         resolve the auto ( target_width == 0 ) target width for a frame of
-        the given size: fix the long edge at AUTO_TARGET_LONG_EDGE keeping
-        the aspect ratio, so landscape becomes 1280 wide and portrait becomes
-        1280 tall, rounded down to a multiple of 4
+        the given size: landscape sources get a 1024 px wide frame, portrait
+        sources a 640 px wide frame, both keeping the aspect ratio, rounded
+        down to a multiple of 4
         """
         if width >= height:
-            tw = self.AUTO_TARGET_LONG_EDGE
+            tw = self.AUTO_TARGET_WIDTH_LANDSCAPE
         else:
-            tw = self.AUTO_TARGET_LONG_EDGE * width // height
+            tw = self.AUTO_TARGET_WIDTH_PORTRAIT
         return (tw // 4) * 4
 
     def _on_play_start(self):
