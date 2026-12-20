@@ -133,11 +133,12 @@ class VideoFilePlayer(FramePlayer):
 
         _target_width = self._target_width
         if _target_width == 0:
-            _width  = self._ffmpeg_width = self._stream_width
-            _height = self._ffmpeg_height = self._stream_height
-        else:
-            _height = self._ffmpeg_height = int( _target_width / (self._stream_width / self._stream_height) )
-            _width  = self._ffmpeg_width = _target_width
+            # auto : fix the long edge at AUTO_TARGET_LONG_EDGE ( ffmpeg -s
+            # upscales too, so small sources reach the same predictable size )
+            _target_width = self._auto_target_width(self._stream_width, self._stream_height)
+
+        _height = self._ffmpeg_height = int( _target_width / (self._stream_width / self._stream_height) )
+        _width  = self._ffmpeg_width = _target_width
 
         args = []
         if start_frame_number != 0:

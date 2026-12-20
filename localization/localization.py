@@ -230,9 +230,9 @@ class Localization:
                 'de-DE' : 'Zielbreite'},
 
     'QFileSource.help.target_width':{
-                'en-US' : 'Resize the frame to the desired width.',
+                'en-US' : 'Resize the frame to the desired width. Auto (0) keeps the aspect ratio and fixes the long edge at 1280 px, so the output size stays predictable for portrait and landscape sources.',
                 'ru-RU' : 'Изменение размера изображения в желаемое.',
-                'zh-CN' : '将画面调整至所需宽度',
+                'zh-CN' : '将画面调整至所需宽度。自动(0)时保持比例并将长边固定为 1280 像素，直式与横式来源的输出大小一致可预测。',
                 'es-ES' : 'Ajustar el frame al tamaño deseado.',
                 'it-IT' : "Ridimensiona il fotogramma alla larghezza desiderata.",
                 'ja-JP' : 'フレームを任意の幅にリサイズします',

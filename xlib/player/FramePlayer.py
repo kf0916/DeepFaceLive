@@ -110,6 +110,21 @@ class FramePlayer(Disposable):
         self._on_target_width_changed()
         return self._target_width
 
+    AUTO_TARGET_LONG_EDGE = 1280
+
+    def _auto_target_width(self, width, height):
+        """
+        resolve the auto ( target_width == 0 ) target width for a frame of
+        the given size: fix the long edge at AUTO_TARGET_LONG_EDGE keeping
+        the aspect ratio, so landscape becomes 1280 wide and portrait becomes
+        1280 tall, rounded down to a multiple of 4
+        """
+        if width >= height:
+            tw = self.AUTO_TARGET_LONG_EDGE
+        else:
+            tw = self.AUTO_TARGET_LONG_EDGE * width // height
+        return (tw // 4) * 4
+
     def _on_play_start(self):
         """@overridable"""
     def _on_play_stop(self):
@@ -266,8 +281,16 @@ class FramePlayer(Disposable):
                 p_frame.frame_count = self._frame_count
 
                 ip = ImageProcessor(frame_image)
-                if self._target_width != 0:
-                    ip.fit_in(TW=self._target_width)
+                tw = self._target_width
+                is_auto = tw == 0
+                if is_auto:
+                    # auto : normalize the long edge instead of passing the
+                    # native resolution through, so the stream output window
+                    # size stays predictable for portrait and landscape sources
+                    _, H, W, _ = ip.get_dims()
+                    tw = self._auto_target_width(W, H)
+                if tw != 0:
+                    ip.fit_in(TW=tw, allow_upscale=is_auto)
                 frame_image = ip.ch(3).get_image('HWC')
 
                 p_frame.image = frame_image
