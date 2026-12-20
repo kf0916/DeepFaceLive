@@ -1,3 +1,4 @@
+import os
 import time
 from enum import IntEnum
 
@@ -34,7 +35,7 @@ FaceSortByNames = ['@FaceDetector.LARGEST', '@FaceDetector.DIST_FROM_CENTER',
                    '@FaceDetector.TOP_BOTTOM', '@FaceDetector.BOTTOM_TOP' ]
 
 def _iou_ltrb(a, b) -> float:
-    """IoU of two ltrb bounding boxes (np.ndarray (4,))"""
+    """IoU of two bboxes in FRect.as_ltrb_bbox layout [l, r, t, b]"""
     inter_l, inter_t = max(a[0], b[0]), max(a[2], b[2])
     inter_r, inter_b = min(a[1], b[1]), min(a[3], b[3])
     if inter_r <= inter_l or inter_b <= inter_t:
@@ -42,6 +43,30 @@ def _iou_ltrb(a, b) -> float:
     inter = (inter_r-inter_l)*(inter_b-inter_t)
     union = (a[1]-a[0])*(a[3]-a[2]) + (b[1]-b[0])*(b[3]-b[2]) - inter
     return inter/union if union > 0 else 0.0
+
+def _center_dist_ltrb(a, b) -> float:
+    """
+    center distance of two bboxes [l, r, t, b] normalized by the mean box
+    size. 0 = same place, ~1 = boxes about one box-width apart
+    """
+    scale = ((a[1]-a[0]) + (b[1]-b[0]) + (a[3]-a[2]) + (b[3]-b[2])) * 0.25
+    if scale <= 0:
+        return 1e6
+    dx = (a[0]+a[1])*0.5 - (b[0]+b[1])*0.5
+    dy = (a[2]+a[3])*0.5 - (b[2]+b[3])*0.5
+    return float(np.hypot(dx, dy)) / scale
+
+def _track_debug(msg : str):
+    # point the DFL_TRACK_DEBUG env var to a file path to trace
+    # track create / match / miss / expire events from the worker
+    log_path = os.environ.get('DFL_TRACK_DEBUG')
+    if not log_path:
+        return
+    try:
+        with open(log_path, 'a', encoding='utf-8') as f:
+            f.write(f'{time.strftime("%H:%M:%S")} {msg}\n')
+    except:
+        pass
 
 class FaceDetector(BackendHost):
     def __init__(self,  weak_heap :  BackendWeakHeap,
@@ -227,10 +252,15 @@ class FaceDetectorWorker(BackendWorker):
         self.save_state()
         self.reemit_frame_signal.send()
 
-    # an unmatched track survives this many detected frames before being
-    # forgotten, so brief detection dropouts do not renumber the other faces
-    TRACK_MAX_MISSED = 15
-    TRACK_IOU_THRESHOLD = 0.3
+    # an unmatched track survives this many frames before being forgotten,
+    # so brief detection dropouts do not renumber the other faces. while
+    # alive it keeps emitting its last known position to hold the face_id order
+    TRACK_MAX_MISSED = 60
+    TRACK_IOU_THRESHOLD = 0.1
+    # center-distance fallback (in mean-box-size units) for when box jitter or
+    # fast motion momentarily breaks IoU against the predicted position
+    TRACK_DIST_THRESHOLD = 0.6
+    TRACK_MAX_COUNT = 64
 
     def _sort_rects(self, rects, sort_by):
         if sort_by == FaceSortBy.LARGEST:
@@ -249,71 +279,104 @@ class FaceDetectorWorker(BackendWorker):
 
     def _track_faces(self, rects, sort_by, temporal_smoothing, is_frame_reemitted, max_faces):
         """
-        bind detections to persistent tracks with IoU so face_id keeps
-        pointing to the same person across frames. face_id order is track
-        acquisition order; faces appearing in the same frame are numbered
-        with the current sort_by rule.
+        bind detections to persistent tracks with IoU against the position
+        predicted from the track velocity, so face_id keeps pointing to the
+        same person across frames. face_id order is track acquisition order;
+        faces appearing in the same frame are numbered with the current
+        sort_by rule. missed tracks emit their frozen last position so the
+        face count and face_id order stay stable while a face is briefly lost.
         returns the list of (possibly smoothed) FRect ordered by face_id
         """
-        # greedy best-IoU first match. few faces, O(n^2) is fine
+        # greedy best-score first match. few faces, O(n^2) is fine
         pairs = []
         for ri, rect in enumerate(rects):
             bbox = rect.as_ltrb_bbox()
             for tid, track in self.tracks.items():
-                iou = _iou_ltrb(bbox, track['bbox'])
-                if iou >= self.TRACK_IOU_THRESHOLD:
-                    pairs.append((iou, ri, tid))
+                # predicted position is the only clue separating two faces
+                # while they physically cross each other
+                pred = track['bbox'] + track['vel']
+                score = _iou_ltrb(bbox, pred)
+                if score < self.TRACK_IOU_THRESHOLD:
+                    dist = _center_dist_ltrb(bbox, pred)
+                    if dist < self.TRACK_DIST_THRESHOLD:
+                        # ranked strictly below any real IoU match
+                        score = self.TRACK_IOU_THRESHOLD * (1.0 - dist/self.TRACK_DIST_THRESHOLD)
+                    else:
+                        continue
+                pairs.append((score, ri, tid))
         pairs.sort(key=lambda x: x[0], reverse=True)
 
         rect_track, track_rect = {}, {}
-        for _, ri, tid in pairs:
+        for score, ri, tid in pairs:
             if ri in rect_track or tid in track_rect:
                 continue
             rect_track[ri] = tid
             track_rect[tid] = ri
+            _track_debug(f'match id={tid} score={score:.3f}')
 
         # brand new faces get ids in the order given by the sort rule
         new_rects = self._sort_rects([rects[ri] for ri in range(len(rects)) if ri not in rect_track], sort_by)
         for rect in new_rects:
             for ri in range(len(rects)):
                 if ri not in rect_track and rects[ri] is rect:
-                    rect_track[ri] = self.next_track_id
-                    track_rect[self.next_track_id] = ri
-                    self.tracks[self.next_track_id] = {'bbox' : rect.as_ltrb_bbox(), 'buf' : [], 'missed' : 0}
+                    tid = self.next_track_id
+                    rect_track[ri] = tid
+                    track_rect[tid] = ri
+                    self.tracks[tid] = {'bbox' : rect.as_ltrb_bbox(),
+                                        'vel' : np.zeros(4, np.float32),
+                                        'out_pts' : rect.as_4pts(),
+                                        'buf' : [], 'missed' : 0}
                     self.next_track_id += 1
+                    _track_debug(f'create id={tid} bbox={rect.as_ltrb_bbox()}')
                     break
 
+        while len(self.tracks) > self.TRACK_MAX_COUNT:
+            # cap runaway track creation on noisy crowd detections
+            worst = max(self.tracks.keys(), key=lambda tid: self.tracks[tid]['missed'])
+            _track_debug(f'evict id={worst}')
+            del self.tracks[worst]
+
         face_urects = []
-        for tid in sorted(track_rect.keys()):
-            rect = rects[track_rect[tid]]
+        for tid in sorted(self.tracks.keys()):
             track = self.tracks[tid]
 
-            if temporal_smoothing != 1:
-                if not is_frame_reemitted or len(track['buf']) == 0:
-                    # stale history from before a long absence should not be averaged in
-                    if track['missed'] > 2:
-                        track['buf'] = []
-                    track['buf'].append( rect.as_4pts() )
+            if tid in track_rect:
+                rect = rects[track_rect[tid]]
 
-                if len(track['buf']) != 0:
-                    track['buf'] = track['buf'][-temporal_smoothing:]
-                    face_urect = FRect.from_4pts ( np.mean(track['buf'],0 ) )
+                if temporal_smoothing != 1:
+                    if not is_frame_reemitted or len(track['buf']) == 0:
+                        # stale history from before a long absence should not be averaged in
+                        if track['missed'] > 2:
+                            track['buf'] = []
+                        track['buf'].append( rect.as_4pts() )
+
+                    if len(track['buf']) != 0:
+                        track['buf'] = track['buf'][-temporal_smoothing:]
+                        face_urect = FRect.from_4pts ( np.mean(track['buf'],0 ) )
+                    else:
+                        face_urect = rect
                 else:
                     face_urect = rect
+
+                new_bbox = face_urect.as_ltrb_bbox()
+                track['vel'] = 0.6*track['vel'] + 0.4*(new_bbox - track['bbox'])
+                track['bbox'] = new_bbox
+                track['out_pts'] = face_urect.as_4pts()
+                track['missed'] = 0
+                face_urects.append(face_urect)
+
+            elif not is_frame_reemitted:
+                track['missed'] += 1
+                if track['missed'] > self.TRACK_MAX_MISSED:
+                    del self.tracks[tid]    # ids monotonically grow, never reused
+                    _track_debug(f'expire id={tid}')
+                    continue
+                # face briefly lost: hold its slot with the last known position
+                _track_debug(f'miss id={tid} n={track["missed"]}')
+                face_urects.append( FRect.from_4pts(track['out_pts']) )
+
             else:
-                face_urect = rect
-
-            track['bbox'] = face_urect.as_ltrb_bbox()
-            track['missed'] = 0
-            face_urects.append(face_urect)
-
-        if not is_frame_reemitted:
-            for tid in list(self.tracks.keys()):
-                if tid not in track_rect:
-                    track = self.tracks[tid]
-                    track['missed'] += 1
-                    if track['missed'] > self.TRACK_MAX_MISSED:
-                        del self.tracks[tid]    # ids monotonically grow, never reused
+                face_urects.append( FRect.from_4pts(track['out_pts']) )
 
         if max_faces != 0 and len(face_urects) > max_faces:
             face_urects = face_urects[:max_faces]
