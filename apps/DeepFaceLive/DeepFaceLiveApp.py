@@ -203,6 +203,38 @@ class QDFLAppWindow(qtx.QXWindow):
         q_live_swap.initialize()
         self.content_l.addWidget(q_live_swap)
 
+        # space bar pauses/plays the file source. an app-wide event filter is
+        # required because otherwise focused child widgets (buttons, sliders)
+        # consume the space key before it reaches the window
+        qtx.QXMainApplication.inst.installEventFilter(self)
+
+    _TEXT_INPUT_WIDGETS = (qtx.QLineEdit, qtx.QTextEdit, qtx.QPlainTextEdit,
+                           qtx.QAbstractSpinBox, qtx.QComboBox)
+
+    def eventFilter(self, obj, ev):
+        if (isinstance(ev, qtx.QKeyEvent) and
+                ev.key() == qtx.Qt.Key.Key_Space and
+                ev.modifiers() == qtx.Qt.KeyboardModifier.NoModifier and
+                obj.window() is self and
+                not isinstance(obj, self._TEXT_INPUT_WIDGETS)):
+            # swallow the whole space press/release pair so focused widgets
+            # never react to it, but toggle only once (not on auto-repeat)
+            if ev.type() == qtx.QEvent.Type.KeyPress and not ev.isAutoRepeat():
+                self._toggle_file_source_playback()
+            return True
+        return super().eventFilter(obj, ev)
+
+    def _toggle_file_source_playback(self):
+        if self.q_live_swap is None:
+            return
+        # the backend worker freezes play or pause depending on the current
+        # playback state, so pressing the one that is enabled toggles correctly
+        cs = self.q_live_swap.file_source.get_control_sheet()
+        if cs.play.is_enabled():
+            cs.play.signal()
+        elif cs.pause.is_enabled():
+            cs.pause.signal()
+
     def _on_reset_modules_settings(self):
         if self.q_live_swap is not None:
             self.q_live_swap.clear_backend_db()
@@ -215,6 +247,7 @@ class QDFLAppWindow(qtx.QXWindow):
             qtx.QXMainApplication.inst.reinitialize()
 
     def finalize(self):
+        qtx.QXMainApplication.inst.removeEventFilter(self)
         self.q_live_swap.finalize()
 
     def _on_closeEvent(self):
