@@ -215,6 +215,7 @@ class QDFLAppWindow(qtx.QXWindow):
         if (isinstance(ev, qtx.QKeyEvent) and
                 ev.key() == qtx.Qt.Key.Key_Space and
                 ev.modifiers() == qtx.Qt.KeyboardModifier.NoModifier and
+                isinstance(obj, qtx.QWidget) and
                 obj.window() is self and
                 not isinstance(obj, self._TEXT_INPUT_WIDGETS)):
             # swallow the whole space press/release pair so focused widgets
