@@ -265,7 +265,10 @@ class FaceDetectorWorker(BackendWorker):
         state, cs = self.get_state(), self.get_control_sheet()
         detector_state = state.get_detector_state()
         detector_state.track_face_ids = track_face_ids
-        # toggling tracking restarts the numbering, e.g. to re-pick the target
+        # toggling tracking restarts the numbering, e.g. to re-pick the target,
+        # so drop the lock too: the user picks an id from the freshly numbered
+        # detected faces list and ticks Lock again explicitly
+        detector_state.lock_track = False
         if len(self.tracks) != 0:
             _track_debug(f'clear by track_face_ids toggle (had {len(self.tracks)} tracks)')
         self.tracks = {}
