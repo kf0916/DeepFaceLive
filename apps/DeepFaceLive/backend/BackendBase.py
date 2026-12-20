@@ -13,6 +13,8 @@ from xlib.face import FRect, FLandmarks2D, FPose
 class BackendFaceSwapInfo:
     def __init__(self):
         self.image_name = None
+        # persistent person id from the face tracker, None when tracking is off
+        self.track_id : int = None
         self.face_urect : FRect = None
         self.face_pose : FPose = None
         self.face_ulmrks : FLandmarks2D = None

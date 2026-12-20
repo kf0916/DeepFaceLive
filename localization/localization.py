@@ -536,6 +536,60 @@ class Localization:
                 'ja-JP' : '検出された顔',
                 'de-DE' : 'Erkannte Gesichter'},
 
+    'QFaceDetector.track_face_ids':{
+                'en-US' : 'Face tracking',
+                'ru-RU' : 'Отслеживание лиц',
+                'zh-CN' : '人脸追踪',
+                'es-ES' : 'Seguimiento de caras',
+                'it-IT' : 'Tracciamento volti',
+                'ja-JP' : '顔追跡',
+                'de-DE' : 'Gesichtsverfolgung'},
+
+    'QFaceDetector.help.track_face_ids':{
+                'en-US' : 'Each detected person keeps a stable face ID, shown as a number above the face box in the stream output preview window. New people entering the frame do not steal existing IDs. Sorting only numbers brand-new faces. Turning this off renumbers faces by sort rule on every frame.',
+                'ru-RU' : 'Каждый обнаруженный человек сохраняет стабильный Face ID, показываемый числом над рамкой лица в окне предпросмотра. Новые люди не перехватывают существующие ID. Выключение пересчитывает лица по правилу сортировки каждый кадр.',
+                'zh-CN' : '每个被检测到的人保持稳定的 Face ID，以数字显示在输出预览窗口的人脸框上方。新出现的人不会抢占已有 ID。排序只为新出现的人编号。关闭后每帧按排序规则重新编号。',
+                'es-ES' : 'Cada persona detectada mantiene un Face ID estable, mostrado como número sobre el recuadro en la ventana de previsualización. Las personas nuevas no roban IDs existentes.',
+                'it-IT' : 'Ogni persona rilevata mantiene un Face ID stabile, mostrato come numero sopra il riquadro nella finestra di anteprima. Le nuove persone non rubano gli ID esistenti.',
+                'ja-JP' : '検出された人物ごとに稳定的な Face ID が割り当てられ、プレビュー画面の顔の枠の上に表示されます。新しく映り込んだ人は既存の ID を奪いません。',
+                'de-DE' : 'Jede erkannte Person behält eine stabile Face ID, die als Nummer über dem Gesichtsfenster im Vorschau-Fenster angezeigt wird. Neue Personen übernehmen keine bestehenden IDs.'},
+
+    'QFaceDetector.lock_track':{
+                'en-US' : 'Lock',
+                'ru-RU' : 'Блок.',
+                'zh-CN' : '锁定',
+                'es-ES' : 'Fijar',
+                'it-IT' : 'Blocca',
+                'ja-JP' : 'ロック',
+                'de-DE' : 'Sperren'},
+
+    'QFaceDetector.help.lock_track':{
+                'en-US' : 'Swap only the person with the locked Face ID. Everyone else is left untouched. If the locked person leaves the frame, nobody is swapped until they return.',
+                'ru-RU' : 'Менять лицо только у человека с заблокированным Face ID. Остальные остаются нетронутыми. Если заблокированный человек покидает кадр, никто не меняется, пока он не вернётся.',
+                'zh-CN' : '只对锁定 Face ID 的人换脸，其他人保持原样。锁定的人离开画面期间，不会换到任何人。',
+                'es-ES' : 'Intercambia solo la persona con el Face ID bloqueado. Los demás quedan intactos.',
+                'it-IT' : 'Scambia solo la persona con il Face ID bloccato. Gli altri restano invariati.',
+                'ja-JP' : 'ロックされた Face ID の人物の顔だけを置き換えます。他の人はそのままです。',
+                'de-DE' : 'Tauscht nur das Gesicht der Person mit der gesperrten Face ID. Alle anderen bleiben unverändert.'},
+
+    'QFaceDetector.lock_face_id':{
+                'en-US' : 'Face ID',
+                'ru-RU' : 'Face ID',
+                'zh-CN' : '人脸 ID',
+                'es-ES' : 'Face ID',
+                'it-IT' : 'Face ID',
+                'ja-JP' : 'Face ID',
+                'de-DE' : 'Face ID'},
+
+    'QFaceDetector.help.lock_face_id':{
+                'en-US' : 'Enter the face ID number shown in the stream output preview window to lock the swap to that person.',
+                'ru-RU' : 'Введите номер Face ID, показанный в окне предпросмотра, чтобы привязать замену к этому человеку.',
+                'zh-CN' : '输入输出预览窗口中显示的人脸编号，即可将换脸锁定到该人。',
+                'es-ES' : 'Introduzca el número de Face ID mostrado en la ventana de previsualización para fijar el intercambio a esa persona.',
+                'it-IT' : 'Inserire il numero di Face ID mostrato nella finestra di anteprima per bloccare lo scambio su quella persona.',
+                'ja-JP' : 'プレビュー画面に表示された顔の番号を入力すると、その人に换脸を固定します。',
+                'de-DE' : 'Geben Sie die im Vorschaufenster angezeigte Face ID Nummer ein, um den Tausch auf diese Person zu fixieren.'},
+
     'QFaceAligner.module_title':{
                 'en-US' : 'Face aligner',
                 'ru-RU' : 'Выравниватель лица',

@@ -5,6 +5,7 @@ from xlib import qt as qtx
 
 from ..backend import FaceDetector
 from .widgets.QBackendPanel import QBackendPanel
+from .widgets.QCheckBoxCSWFlag import QCheckBoxCSWFlag
 from .widgets.QComboBoxCSWDynamicSingleSwitch import \
     QComboBoxCSWDynamicSingleSwitch
 from .widgets.QLabelPopupInfo import QLabelPopupInfo
@@ -49,6 +50,16 @@ class QFaceDetector(QBackendPanel):
         q_temporal_smoothing_label = QLabelPopupInfo(label=L('@QFaceDetector.temporal_smoothing'), popup_info_text=L('@QFaceDetector.help.temporal_smoothing') )
         q_temporal_smoothing = QSpinBoxCSWNumber(cs.temporal_smoothing, reflect_state_widgets=[q_temporal_smoothing_label])
 
+        q_lock_track_label = QLabelPopupInfo(label=L('@QFaceDetector.lock_track'), popup_info_text=L('@QFaceDetector.help.lock_track') )
+
+        q_lock_track_id_label = QLabelPopupInfo(label=L('@QFaceDetector.lock_face_id'), popup_info_text=L('@QFaceDetector.help.lock_face_id') )
+        q_lock_track_id       = QSpinBoxCSWNumber(cs.lock_track_id, reflect_state_widgets=[q_lock_track_id_label])
+
+        q_lock_track = QCheckBoxCSWFlag(cs.lock_track, reflect_state_widgets=[q_lock_track_label])
+
+        q_track_face_ids_label = QLabelPopupInfo(label=L('@QFaceDetector.track_face_ids'), popup_info_text=L('@QFaceDetector.help.track_face_ids') )
+        q_track_face_ids = QCheckBoxCSWFlag(cs.track_face_ids, reflect_state_widgets=[q_track_face_ids_label, q_lock_track_label, q_lock_track_id_label])
+
         grid_l = qtx.QXGridLayout(vertical_spacing=5, horizontal_spacing=5)
         row = 0
         grid_l.addWidget(q_detector_type_label, row, 0, 1, 1, alignment=qtx.AlignRight | qtx.AlignVCenter)
@@ -67,6 +78,10 @@ class QFaceDetector(QBackendPanel):
         grid_l.addLayout( qtx.QXHBoxLayout([q_sort_by_label, 5,q_sort_by]), row, 2, 1,2, alignment=qtx.AlignLeft | qtx.AlignVCenter)
         row += 1
         grid_l.addLayout( qtx.QXHBoxLayout([q_temporal_smoothing_label, 5, q_temporal_smoothing]), row, 0, 1, 4, alignment=qtx.AlignCenter)
+        row += 1
+        grid_l.addLayout( qtx.QXHBoxLayout([q_track_face_ids, 5, q_track_face_ids_label]), row, 0, 1, 4, alignment=qtx.AlignCenter)
+        row += 1
+        grid_l.addLayout( qtx.QXHBoxLayout([q_lock_track, 5, q_lock_track_label, 5, q_lock_track_id_label, 5, q_lock_track_id]), row, 0, 1, 4, alignment=qtx.AlignCenter)
         row += 1
         grid_l.addWidget(q_detected_faces, row, 0, 1, 4)
         row += 1
@@ -98,6 +113,9 @@ class QFaceDetector(QBackendPanel):
                     info = []
                     for face_id, fsi in enumerate(bcd.get_face_swap_info_list()):
                         info_str = f'{face_id}: '
+
+                        if getattr(fsi, 'track_id', None) is not None:
+                            info_str += f'id={fsi.track_id} '
 
                         if fsi.face_urect is not None:
                             l,t,r,b = fsi.face_urect.as_ltrb_bbox(frame_image_w_h).astype(np.int32)

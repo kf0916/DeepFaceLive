@@ -225,6 +225,43 @@ class StreamOutputWorker(BackendWorker):
         self.save_state()
         self._streamer.set_addr_port(state.stream_addr, state.stream_port)
 
+    # the preview window only: label tracked faces with their track ID so the
+    # user can pick the lock target by number. sequence saving and streaming
+    # keep the image untouched. cropped source types have no frame to draw on
+    _FULL_FRAME_SOURCE_TYPES = [SourceType.SOURCE_FRAME, SourceType.MERGED_FRAME,
+                                SourceType.MERGED_FRAME_OR_SOURCE_FRAME]
+    _DUAL_FRAME_SOURCE_TYPES = [SourceType.SOURCE_N_MERGED_FRAME,
+                                SourceType.SOURCE_N_MERGED_FRAME_OR_SOURCE_FRAME]
+
+    def _draw_face_track_ids(self, img : np.ndarray, bcd : 'BackendConnectionData', source_type : SourceType) -> np.ndarray:
+        fsis = [fsi for fsi in bcd.get_face_swap_info_list()
+                if fsi.track_id is not None and fsi.face_urect is not None]
+        if len(fsis) == 0:
+            return img
+
+        if source_type in self._DUAL_FRAME_SOURCE_TYPES:
+            x_offsets = [0, img.shape[1]//2]
+        elif source_type in self._FULL_FRAME_SOURCE_TYPES:
+            x_offsets = [0]
+        else:
+            return img
+
+        img = img.copy()
+        h = img.shape[0]
+        w_frame = img.shape[1] // len(x_offsets)
+        color = (0, 255, 0) if img.dtype == np.uint8 else (0.0, 1.0, 0.0)
+        thickness = max(1, h//240)
+        font_scale = max(0.5, h/500.0)
+
+        for fsi in fsis:
+            l, t, r, b = fsi.face_urect.as_ltrb_bbox( (w_frame, h) ).astype(np.int32)
+            for ox in x_offsets:
+                cv2.rectangle(img, (l+ox, t), (r+ox, b), color, thickness)
+                cv2.putText(img, f'{fsi.track_id}', (int(l)+ox+thickness, max(int(t)-thickness*2, int(font_scale*14))),
+                            cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, thickness, cv2.LINE_AA)
+
+        return img
+
     def on_tick(self):
         cs, state = self.get_control_sheet(), self.get_state()
 
@@ -299,7 +336,8 @@ class StreamOutputWorker(BackendWorker):
 
 
                 if view_image is not None:
-                    buffered_frames.add_buffer( bcd.get_frame_timestamp(), view_image )
+                    buffered_frames.add_buffer( bcd.get_frame_timestamp(),
+                                                self._draw_face_track_ids(view_image, bcd, source_type) if state.is_showing_window else view_image )
 
                     if state.sequence_path is not None:
                         img = ImageProcessor(view_image, copy=True).to_uint8().get_image('HWC')
