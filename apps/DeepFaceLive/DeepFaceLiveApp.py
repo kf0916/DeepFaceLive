@@ -9,6 +9,7 @@ from xlib import qt as qtx
 from xlib.qt.widgets.QXLabel import QXLabel
 
 from . import backend
+from .backend.FaceDetector import FaceSortBy
 from .ui.QCameraSource import QCameraSource
 from .ui.QFaceAligner import QFaceAligner
 from .ui.QFaceAnimator import QFaceAnimator
@@ -203,27 +204,49 @@ class QDFLAppWindow(qtx.QXWindow):
         q_live_swap.initialize()
         self.content_l.addWidget(q_live_swap)
 
-        # space bar pauses/plays the file source. an app-wide event filter is
-        # required because otherwise focused child widgets (buttons, sliders)
-        # consume the space key before it reaches the window
+        # space bar pauses/plays the file source; q/s/a/d/w/x pick the face
+        # detector sort mode. an app-wide event filter is required because
+        # otherwise focused child widgets (buttons, sliders) consume the key
+        # before it reaches the window
         qtx.QXMainApplication.inst.installEventFilter(self)
 
     _TEXT_INPUT_WIDGETS = (qtx.QLineEdit, qtx.QTextEdit, qtx.QPlainTextEdit,
                            qtx.QAbstractSpinBox, qtx.QComboBox)
 
+    _SORT_BY_KEYS = { qtx.Qt.Key.Key_Q: FaceSortBy.LARGEST,
+                      qtx.Qt.Key.Key_S: FaceSortBy.DIST_FROM_CENTER,
+                      qtx.Qt.Key.Key_A: FaceSortBy.LEFT_RIGHT,
+                      qtx.Qt.Key.Key_D: FaceSortBy.RIGHT_LEFT,
+                      qtx.Qt.Key.Key_W: FaceSortBy.TOP_BOTTOM,
+                      qtx.Qt.Key.Key_X: FaceSortBy.BOTTOM_TOP }
+
     def eventFilter(self, obj, ev):
         if (isinstance(ev, qtx.QKeyEvent) and
-                ev.key() == qtx.Qt.Key.Key_Space and
                 ev.modifiers() == qtx.Qt.KeyboardModifier.NoModifier and
                 isinstance(obj, qtx.QWidget) and
                 obj.window() is self and
                 not isinstance(obj, self._TEXT_INPUT_WIDGETS)):
-            # swallow the whole space press/release pair so focused widgets
-            # never react to it, but toggle only once (not on auto-repeat)
-            if ev.type() == qtx.QEvent.Type.KeyPress and not ev.isAutoRepeat():
-                self._toggle_file_source_playback()
-            return True
+            key = ev.key()
+            is_action_press = (ev.type() == qtx.QEvent.Type.KeyPress and
+                               not ev.isAutoRepeat())
+            if key == qtx.Qt.Key.Key_Space:
+                # swallow the whole space press/release pair so focused widgets
+                # never react to it, but toggle only once (not on auto-repeat)
+                if is_action_press:
+                    self._toggle_file_source_playback()
+                return True
+            if key in self._SORT_BY_KEYS:
+                if is_action_press:
+                    self._select_face_sort_by(self._SORT_BY_KEYS[key])
+                return True
         return super().eventFilter(obj, ev)
+
+    def _select_face_sort_by(self, sort_by : FaceSortBy):
+        if self.q_live_swap is None:
+            return
+        cs = self.q_live_swap.face_detector.get_control_sheet()
+        if cs.sort_by.is_enabled():
+            cs.sort_by.select(sort_by)
 
     def _toggle_file_source_playback(self):
         if self.q_live_swap is None:
