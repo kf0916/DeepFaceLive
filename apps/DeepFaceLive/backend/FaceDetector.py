@@ -248,16 +248,15 @@ class FaceDetectorWorker(BackendWorker):
         cs = self.get_control_sheet()
         track_face_ids = detector_state.track_face_ids if detector_state.track_face_ids is not None else True
 
+        # the Face ID number stays editable while tracking is on, so the user
+        # can pick the id from the detected faces list before ticking Lock
+        cs.lock_track_id.set_config(lib_csw.Number.Config(min=0, max=9999, step=1, decimals=0, allow_instant_update=True))
+        cs.lock_track_id.set_number(detector_state.lock_track_id if detector_state.lock_track_id is not None else 0)
+
         if track_face_ids:
             cs.lock_track.enable()
             cs.lock_track.set_flag(detector_state.lock_track if detector_state.lock_track is not None else False)
-
-            if detector_state.lock_track:
-                cs.lock_track_id.enable()
-                cs.lock_track_id.set_config(lib_csw.Number.Config(min=0, max=9999, step=1, decimals=0, allow_instant_update=True))
-                cs.lock_track_id.set_number(detector_state.lock_track_id if detector_state.lock_track_id is not None else 0)
-            else:
-                cs.lock_track_id.disable()
+            cs.lock_track_id.enable()
         else:
             cs.lock_track.disable()
             cs.lock_track_id.disable()
