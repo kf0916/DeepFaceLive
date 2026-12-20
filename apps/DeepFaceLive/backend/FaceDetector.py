@@ -231,6 +231,8 @@ class FaceDetectorWorker(BackendWorker):
         state.get_detector_state().sort_by = sort_by
         # renumber faces immediately with the new rule. with tracking on this
         # is also the manual "re-lock" the user can trigger any time
+        if len(self.tracks) != 0:
+            _track_debug(f'clear by sort_by change (had {len(self.tracks)} tracks)')
         self.tracks = {}
         self.save_state()
         self.reemit_frame_signal.send()
@@ -238,6 +240,8 @@ class FaceDetectorWorker(BackendWorker):
     def on_cs_track_face_ids(self, track_face_ids):
         state, cs = self.get_state(), self.get_control_sheet()
         state.get_detector_state().track_face_ids = track_face_ids
+        if len(self.tracks) != 0:
+            _track_debug(f'clear by track_face_ids toggle (had {len(self.tracks)} tracks)')
         self.tracks = {}
         self.save_state()
         self.reemit_frame_signal.send()
@@ -252,10 +256,13 @@ class FaceDetectorWorker(BackendWorker):
         self.save_state()
         self.reemit_frame_signal.send()
 
-    # an unmatched track survives this many frames before being forgotten,
-    # so brief detection dropouts do not renumber the other faces. while
-    # alive it keeps emitting its last known position to hold the face_id order
-    TRACK_MAX_MISSED = 60
+    # an unmatched track is forgotten only after this many frames, so a person
+    # that turns away or is briefly occluded keeps its face_id when re-detected.
+    # while missed it holds the face_id order; see TRACK_MISSED_HOLD below
+    TRACK_MAX_MISSED = 900
+    # how long a missed track keeps emitting its frozen last position; after
+    # that it goes dormant: no output, but the face_id slot is kept in memory
+    TRACK_MISSED_HOLD = 90
     TRACK_IOU_THRESHOLD = 0.1
     # center-distance fallback (in mean-box-size units) for when box jitter or
     # fast motion momentarily breaks IoU against the predicted position
@@ -283,8 +290,10 @@ class FaceDetectorWorker(BackendWorker):
         predicted from the track velocity, so face_id keeps pointing to the
         same person across frames. face_id order is track acquisition order;
         faces appearing in the same frame are numbered with the current
-        sort_by rule. missed tracks emit their frozen last position so the
-        face count and face_id order stay stable while a face is briefly lost.
+        sort_by rule. a missed track emits its frozen last position for
+        TRACK_MISSED_HOLD frames to hold the face_id order, then goes dormant
+        (no output) until re-acquired near its last position or forgotten
+        after TRACK_MAX_MISSED frames.
         returns the list of (possibly smoothed) FRect ordered by face_id
         """
         # greedy best-score first match. few faces, O(n^2) is fine
@@ -371,12 +380,23 @@ class FaceDetectorWorker(BackendWorker):
                     del self.tracks[tid]    # ids monotonically grow, never reused
                     _track_debug(f'expire id={tid}')
                     continue
-                # face briefly lost: hold its slot with the last known position
-                _track_debug(f'miss id={tid} n={track["missed"]}')
-                face_urects.append( FRect.from_4pts(track['out_pts']) )
+                if track['missed'] <= self.TRACK_MISSED_HOLD:
+                    # face briefly lost: hold its slot with the last known position
+                    _track_debug(f'miss id={tid} n={track["missed"]}')
+                    face_urects.append( FRect.from_4pts(track['out_pts']) )
+                elif track['missed'] == self.TRACK_MISSED_HOLD + 1:
+                    # dormant: freeze velocity so a much later re-acquisition
+                    # matches against the true last position, not a phantom
+                    # extrapolation, and stop counting this track's idle frames
+                    # in the debug stream
+                    track['vel'] = np.zeros(4, np.float32)
+                    _track_debug(f"dormant id={tid} first_pt={track['out_pts'][0]}")
 
             else:
-                face_urects.append( FRect.from_4pts(track['out_pts']) )
+                # re-emitted frame (paused video): keep the last output stable,
+                # but dormant tracks stay silent like in the miss branch
+                if track['missed'] <= self.TRACK_MISSED_HOLD:
+                    face_urects.append( FRect.from_4pts(track['out_pts']) )
 
         if max_faces != 0 and len(face_urects) > max_faces:
             face_urects = face_urects[:max_faces]
