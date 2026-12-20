@@ -32,6 +32,7 @@ class S3FD:
             img     HW,HWC,NHWC     [0..255]
         """
         ip = ImageProcessor(img)
+        _,H0,W0,_ = ip.get_dims()
 
         if fixed_window != 0:
             fixed_window = max(64, max(1, fixed_window // 32) * 32 )
@@ -52,6 +53,11 @@ class S3FD:
             for l,t,r,b,c in bbox:
                 if img_scale != 1.0:
                     l,t,r,b = l/img_scale, t/img_scale, r/img_scale, b/img_scale
+
+                # detections centered in the zero-padding margin that fit_in
+                # adds around the image are artifacts of the padded input
+                if not (0 <= (l+r)*0.5 < W0 and 0 <= (t+b)*0.5 < H0):
+                    continue
 
                 bt = b-t
                 if min(r-l,bt) < min_face_size:

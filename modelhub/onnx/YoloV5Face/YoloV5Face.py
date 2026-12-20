@@ -56,8 +56,8 @@ class YoloV5Face:
         """
 
         ip = ImageProcessor(img)
-        _,H,W,_ = ip.get_dims()
-        if H > 2048 or W > 2048:
+        _,H0,W0,_ = ip.get_dims()
+        if H0 > 2048 or W0 > 2048:
             fixed_window = 2048
 
         if fixed_window != 0:
@@ -92,6 +92,11 @@ class YoloV5Face:
             for l,t,r,b in np.stack([l, t, r, b], -1):
                 if img_scale != 1.0:
                     l,t,r,b = l/img_scale, t/img_scale, r/img_scale, b/img_scale
+
+                # detections centered in the zero-padding margin that fit_in
+                # adds around the image are artifacts of the padded input
+                if not (0 <= (l+r)*0.5 < W0 and 0 <= (t+b)*0.5 < H0):
+                    continue
 
                 if min(r-l,b-t) < min_face_size:
                    continue
