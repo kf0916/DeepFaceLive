@@ -261,12 +261,16 @@ class FaceDetectorWorker(BackendWorker):
     # while missed it holds the face_id order; see TRACK_MISSED_HOLD below
     TRACK_MAX_MISSED = 900
     # how long a missed track keeps emitting its frozen last position; after
-    # that it goes dormant: no output, but the face_id slot is kept in memory
-    TRACK_MISSED_HOLD = 90
+    # that it goes dormant: no output, but the face_id slot is kept in memory.
+    # keep this short (~0.5 s): a long hold leaves a zombie box parked at the
+    # last seen position while the real face keeps moving
+    TRACK_MISSED_HOLD = 15
     TRACK_IOU_THRESHOLD = 0.1
     # center-distance fallback (in mean-box-size units) for when box jitter or
-    # fast motion momentarily breaks IoU against the predicted position
-    TRACK_DIST_THRESHOLD = 0.6
+    # fast motion momentarily breaks IoU against the predicted position. the
+    # detector moves a face ~1 box width between ticks at typical fps, so a
+    # tighter gate churns one new track per few frames and parks zombies
+    TRACK_DIST_THRESHOLD = 1.5
     TRACK_MAX_COUNT = 64
 
     def _sort_rects(self, rects, sort_by):
