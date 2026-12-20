@@ -42,6 +42,9 @@ class QStreamOutput(QBackendPanel):
         q_save_fill_frame_gap_label = QLabelPopupInfo(label=L('@QStreamOutput.save_fill_frame_gap'), popup_info_text=L('@QStreamOutput.help.save_fill_frame_gap'))
         q_save_fill_frame_gap       = QCheckBoxCSWFlag(cs.save_fill_frame_gap, reflect_state_widgets=[q_save_fill_frame_gap_label])
 
+        q_show_track_ids_label = QLabelPopupInfo(label=L('@QStreamOutput.show_track_ids'), popup_info_text=L('@QStreamOutput.help.show_track_ids'))
+        q_show_track_ids       = QCheckBoxCSWFlag(cs.show_track_ids, reflect_state_widgets=[q_show_track_ids_label])
+
         q_is_streaming_label = QLabelPopupInfo(label='mpegts udp://')
         q_is_streaming       = QCheckBoxCSWFlag(cs.is_streaming, reflect_state_widgets=[q_is_streaming_label])
 
@@ -57,6 +60,8 @@ class QStreamOutput(QBackendPanel):
         grid_l.addWidget(q_source_type, row, 1, 1, 1, alignment=qtx.AlignLeft | qtx.AlignVCenter )
         grid_l.addWidget(q_show_hide_window, row, 2, 1, 1)
 
+        row += 1
+        grid_l.addLayout( qtx.QXHBoxLayout([q_show_track_ids, 4, q_show_track_ids_label]), row, 1, 1, 2, alignment=qtx.AlignLeft | qtx.AlignVCenter )
         row += 1
         grid_l.addWidget(q_aligned_face_id_label, row, 0, 1, 1, alignment=qtx.AlignRight | qtx.AlignVCenter )
         grid_l.addWidget(q_aligned_face_id, row, 1, 1, 2, alignment=qtx.AlignLeft | qtx.AlignVCenter )

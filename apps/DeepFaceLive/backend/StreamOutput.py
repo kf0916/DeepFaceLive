@@ -90,6 +90,7 @@ class StreamOutputWorker(BackendWorker):
         cs.target_delay.call_on_number(self.on_cs_target_delay)
         cs.save_sequence_path.call_on_paths(self.on_cs_save_sequence_path)
         cs.save_fill_frame_gap.call_on_flag(self.on_cs_save_fill_frame_gap)
+        cs.show_track_ids.call_on_flag(self.on_cs_show_track_ids)
         cs.is_streaming.call_on_flag(self.on_cs_is_streaming)
         cs.stream_addr.call_on_text(self.on_cs_stream_addr)
         cs.stream_port.call_on_number(self.on_cs_stream_port)
@@ -122,6 +123,9 @@ class StreamOutputWorker(BackendWorker):
 
         cs.save_fill_frame_gap.enable()
         cs.save_fill_frame_gap.set_flag(state.save_fill_frame_gap if state.save_fill_frame_gap is not None else True )
+
+        cs.show_track_ids.enable()
+        cs.show_track_ids.set_flag(state.show_track_ids if state.show_track_ids is not None else True )
 
         cs.is_streaming.enable()
         cs.is_streaming.set_flag(state.is_streaming if state.is_streaming is not None else False )
@@ -207,6 +211,12 @@ class StreamOutputWorker(BackendWorker):
         state, cs = self.get_state(), self.get_control_sheet()
         state.save_fill_frame_gap = save_fill_frame_gap
         self.save_state()
+
+    def on_cs_show_track_ids(self, show_track_ids):
+        state, cs = self.get_state(), self.get_control_sheet()
+        state.show_track_ids = show_track_ids
+        self.save_state()
+        self.reemit_frame_signal.send()
 
     def on_cs_is_streaming(self, is_streaming):
         state, cs = self.get_state(), self.get_control_sheet()
@@ -336,9 +346,11 @@ class StreamOutputWorker(BackendWorker):
                         view_image = np.concatenate( (aligned_face, swapped_face), 1 )
 
 
+                show_track_ids = state.show_track_ids if state.show_track_ids is not None else True
+
                 if view_image is not None:
                     buffered_frames.add_buffer( bcd.get_frame_timestamp(),
-                                                self._draw_face_track_ids(view_image, bcd, source_type) if state.is_showing_window else view_image )
+                                                self._draw_face_track_ids(view_image, bcd, source_type) if state.is_showing_window and show_track_ids else view_image )
 
                     if state.sequence_path is not None:
                         img = ImageProcessor(view_image, copy=True).to_uint8().get_image('HWC')
@@ -377,6 +389,7 @@ class Sheet:
             self.save_sequence_path = lib_csw.Paths.Client()
             self.save_sequence_path_error = lib_csw.Error.Client()
             self.save_fill_frame_gap = lib_csw.Flag.Client()
+            self.show_track_ids = lib_csw.Flag.Client()
             self.is_streaming = lib_csw.Flag.Client()
             self.stream_addr = lib_csw.Text.Client()
             self.stream_port = lib_csw.Number.Client()
@@ -392,6 +405,7 @@ class Sheet:
             self.save_sequence_path = lib_csw.Paths.Host()
             self.save_sequence_path_error = lib_csw.Error.Host()
             self.save_fill_frame_gap = lib_csw.Flag.Host()
+            self.show_track_ids = lib_csw.Flag.Host()
             self.is_streaming = lib_csw.Flag.Host()
             self.stream_addr = lib_csw.Text.Host()
             self.stream_port = lib_csw.Number.Host()
@@ -403,6 +417,7 @@ class WorkerState(BackendWorkerState):
     target_delay : int = None
     sequence_path : Path = None
     save_fill_frame_gap : bool = None
+    show_track_ids : bool = None
     is_streaming : bool = None
     stream_addr : str = None
     stream_port : int = None

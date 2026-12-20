@@ -1249,6 +1249,24 @@ class Localization:
                 'ja-JP' : '最後のフレームを複製してフレームギャップを補間します',
                 'de-DE' : 'Füllen Sie Bildlücken durch Duplizieren des letzten Bildes.'},
 
+    'QStreamOutput.show_track_ids':{
+                'en-US' : 'Show face IDs',
+                'ru-RU' : 'Показывать Face ID',
+                'zh-CN' : '显示人脸编号',
+                'es-ES' : 'Mostrar Face ID',
+                'it-IT' : 'Mostra Face ID',
+                'ja-JP' : '顔IDを表示',
+                'de-DE' : 'Face IDs anzeigen'},
+
+    'QStreamOutput.help.show_track_ids':{
+                'en-US' : 'Show the green face tracking boxes and ID numbers in the output preview window. Preview only, saved and streamed frames are not affected.',
+                'ru-RU' : 'Показывать зелёные рамки отслеживания и номера Face ID в окне предпросмотра. Только предпросмотр, запись и поток не затрагиваются.',
+                'zh-CN' : '在输出预览窗口显示绿色人脸追踪框与编号。仅影响预览，存档与串流画面不受影响。',
+                'es-ES' : 'Muestra los recuadros verdes de seguimiento y los números de Face ID en la previsualización. Solo vista previa, no afecta la grabación ni el flujo.',
+                'it-IT' : 'Mostra i riquadri verdi di tracciamento e i numeri Face ID nell\'anteprima. Solo anteprima, registrazioni e streaming non sono influenzati.',
+                'ja-JP' : 'プレビュー画面に緑色の顔追跡ボックスとID番号を表示します。プレビューのみで、録画や配信には影響しません。',
+                'de-DE' : 'Zeigt die grünen Tracking-Boxen und Face-ID-Nummern im Vorschaufenster an. Nur Vorschau, Aufnahmen und Stream bleiben unverändert.'},
+
     'QBCFrameViewer.title':{
                 'en-US' : 'Source frame',
                 'ru-RU' : 'Исходный кадр',
