@@ -1,4 +1,3 @@
-import os
 import time
 from enum import IntEnum
 
@@ -34,40 +33,6 @@ FaceSortByNames = ['@FaceDetector.LARGEST', '@FaceDetector.DIST_FROM_CENTER',
                    '@FaceDetector.LEFT_RIGHT', '@FaceDetector.RIGHT_LEFT',
                    '@FaceDetector.TOP_BOTTOM', '@FaceDetector.BOTTOM_TOP' ]
 
-def _iou_ltrb(a, b) -> float:
-    """IoU of two bboxes in FRect.as_ltrb_bbox layout [l, r, t, b]"""
-    inter_l, inter_t = max(a[0], b[0]), max(a[2], b[2])
-    inter_r, inter_b = min(a[1], b[1]), min(a[3], b[3])
-    if inter_r <= inter_l or inter_b <= inter_t:
-        return 0.0
-    inter = (inter_r-inter_l)*(inter_b-inter_t)
-    union = (a[1]-a[0])*(a[3]-a[2]) + (b[1]-b[0])*(b[3]-b[2]) - inter
-    return inter/union if union > 0 else 0.0
-
-def _center_dist_ltrb(a, b) -> float:
-    """
-    center distance of two bboxes [l, r, t, b] normalized by the mean box
-    size. 0 = same place, ~1 = boxes about one box-width apart
-    """
-    scale = ((a[1]-a[0]) + (b[1]-b[0]) + (a[3]-a[2]) + (b[3]-b[2])) * 0.25
-    if scale <= 0:
-        return 1e6
-    dx = (a[0]+a[1])*0.5 - (b[0]+b[1])*0.5
-    dy = (a[2]+a[3])*0.5 - (b[2]+b[3])*0.5
-    return float(np.hypot(dx, dy)) / scale
-
-def _track_debug(msg : str):
-    # point the DFL_TRACK_DEBUG env var to a file path to trace
-    # track create / match / miss / expire events from the worker
-    log_path = os.environ.get('DFL_TRACK_DEBUG')
-    if not log_path:
-        return
-    try:
-        with open(log_path, 'a', encoding='utf-8') as f:
-            f.write(f'{time.strftime("%H:%M:%S")} {msg}\n')
-    except:
-        pass
-
 class FaceDetector(BackendHost):
     def __init__(self,  weak_heap :  BackendWeakHeap,
                         reemit_frame_signal : BackendSignal,
@@ -102,9 +67,6 @@ class FaceDetectorWorker(BackendWorker):
         self.pending_bcd = None
 
         self.temporal_rects = []
-        # persistent IoU tracks: track_id -> {'bbox': smoothed ltrb, 'buf': [4pts], 'missed': int}
-        self.tracks = {}
-        self.next_track_id = 0
         self.CenterFace = None
         self.S3FD = None
         self.YoloV5Face = None
@@ -118,7 +80,6 @@ class FaceDetectorWorker(BackendWorker):
         cs.threshold.call_on_number(self.on_cs_threshold)
         cs.max_faces.call_on_number(self.on_cs_max_faces)
         cs.sort_by.call_on_selected(self.on_cs_sort_by)
-        cs.track_face_ids.call_on_flag(self.on_cs_track_face_ids)
         cs.temporal_smoothing.call_on_number(self.on_cs_temporal_smoothing)
 
         cs.detector_type.enable()
@@ -181,9 +142,6 @@ class FaceDetectorWorker(BackendWorker):
                 cs.temporal_smoothing.set_config(lib_csw.Number.Config(min=1, max=150, step=1, allow_instant_update=True))
                 cs.temporal_smoothing.set_number(detector_state.temporal_smoothing if detector_state.temporal_smoothing is not None else 1)
 
-                cs.track_face_ids.enable()
-                cs.track_face_ids.set_flag(detector_state.track_face_ids if detector_state.track_face_ids is not None else True)
-
             if detector_type == DetectorType.CENTER_FACE:
                 self.CenterFace = onnx_models.CenterFace(device)
             elif detector_type == DetectorType.S3FD:
@@ -229,20 +187,6 @@ class FaceDetectorWorker(BackendWorker):
     def on_cs_sort_by(self, idx, sort_by):
         state, cs = self.get_state(), self.get_control_sheet()
         state.get_detector_state().sort_by = sort_by
-        # renumber faces immediately with the new rule. with tracking on this
-        # is also the manual "re-lock" the user can trigger any time
-        if len(self.tracks) != 0:
-            _track_debug(f'clear by sort_by change (had {len(self.tracks)} tracks)')
-        self.tracks = {}
-        self.save_state()
-        self.reemit_frame_signal.send()
-
-    def on_cs_track_face_ids(self, track_face_ids):
-        state, cs = self.get_state(), self.get_control_sheet()
-        state.get_detector_state().track_face_ids = track_face_ids
-        if len(self.tracks) != 0:
-            _track_debug(f'clear by track_face_ids toggle (had {len(self.tracks)} tracks)')
-        self.tracks = {}
         self.save_state()
         self.reemit_frame_signal.send()
 
@@ -256,156 +200,6 @@ class FaceDetectorWorker(BackendWorker):
         self.save_state()
         self.reemit_frame_signal.send()
 
-    # an unmatched track is forgotten only after this many frames, so a person
-    # that turns away or is briefly occluded keeps its face_id when re-detected.
-    # while missed it holds the face_id order; see TRACK_MISSED_HOLD below
-    TRACK_MAX_MISSED = 900
-    # how long a missed track keeps emitting its frozen last position; after
-    # that it goes dormant: no output, but the face_id slot is kept in memory.
-    # keep this short (~0.5 s): a long hold leaves a zombie box parked at the
-    # last seen position while the real face keeps moving
-    TRACK_MISSED_HOLD = 15
-    TRACK_IOU_THRESHOLD = 0.1
-    # center-distance fallback (in mean-box-size units) for when box jitter or
-    # fast motion momentarily breaks IoU against the predicted position. the
-    # detector moves a face ~1 box width between ticks at typical fps, so a
-    # tighter gate churns one new track per few frames and parks zombies
-    TRACK_DIST_THRESHOLD = 1.5
-    TRACK_MAX_COUNT = 64
-
-    def _sort_rects(self, rects, sort_by):
-        if sort_by == FaceSortBy.LARGEST:
-            return FRect.sort_by_area_size(rects)
-        elif sort_by == FaceSortBy.DIST_FROM_CENTER:
-            return FRect.sort_by_dist_from_2D_point(rects, 0.5, 0.5)
-        elif sort_by == FaceSortBy.LEFT_RIGHT:
-            return FRect.sort_by_dist_from_horizontal_point(rects, 0)
-        elif sort_by == FaceSortBy.RIGHT_LEFT:
-            return FRect.sort_by_dist_from_horizontal_point(rects, 1)
-        elif sort_by == FaceSortBy.TOP_BOTTOM:
-            return FRect.sort_by_dist_from_vertical_point(rects, 0)
-        elif sort_by == FaceSortBy.BOTTOM_TOP:
-            return FRect.sort_by_dist_from_vertical_point(rects, 1)
-        return list(rects)
-
-    def _track_faces(self, rects, sort_by, temporal_smoothing, is_frame_reemitted, max_faces):
-        """
-        bind detections to persistent tracks with IoU against the position
-        predicted from the track velocity, so face_id keeps pointing to the
-        same person across frames. face_id order is track acquisition order;
-        faces appearing in the same frame are numbered with the current
-        sort_by rule. a missed track emits its frozen last position for
-        TRACK_MISSED_HOLD frames to hold the face_id order, then goes dormant
-        (no output) until re-acquired near its last position or forgotten
-        after TRACK_MAX_MISSED frames.
-        returns the list of (possibly smoothed) FRect ordered by face_id
-        """
-        # greedy best-score first match. few faces, O(n^2) is fine
-        pairs = []
-        for ri, rect in enumerate(rects):
-            bbox = rect.as_ltrb_bbox()
-            for tid, track in self.tracks.items():
-                # predicted position is the only clue separating two faces
-                # while they physically cross each other
-                pred = track['bbox'] + track['vel']
-                score = _iou_ltrb(bbox, pred)
-                if score < self.TRACK_IOU_THRESHOLD:
-                    dist = _center_dist_ltrb(bbox, pred)
-                    if dist < self.TRACK_DIST_THRESHOLD:
-                        # ranked strictly below any real IoU match
-                        score = self.TRACK_IOU_THRESHOLD * (1.0 - dist/self.TRACK_DIST_THRESHOLD)
-                    else:
-                        continue
-                pairs.append((score, ri, tid))
-        pairs.sort(key=lambda x: x[0], reverse=True)
-
-        rect_track, track_rect = {}, {}
-        for score, ri, tid in pairs:
-            if ri in rect_track or tid in track_rect:
-                continue
-            rect_track[ri] = tid
-            track_rect[tid] = ri
-            _track_debug(f'match id={tid} score={score:.3f}')
-
-        # brand new faces get ids in the order given by the sort rule
-        new_rects = self._sort_rects([rects[ri] for ri in range(len(rects)) if ri not in rect_track], sort_by)
-        for rect in new_rects:
-            for ri in range(len(rects)):
-                if ri not in rect_track and rects[ri] is rect:
-                    tid = self.next_track_id
-                    rect_track[ri] = tid
-                    track_rect[tid] = ri
-                    self.tracks[tid] = {'bbox' : rect.as_ltrb_bbox(),
-                                        'vel' : np.zeros(4, np.float32),
-                                        'out_pts' : rect.as_4pts(),
-                                        'buf' : [], 'missed' : 0}
-                    self.next_track_id += 1
-                    _track_debug(f'create id={tid} bbox={rect.as_ltrb_bbox()}')
-                    break
-
-        while len(self.tracks) > self.TRACK_MAX_COUNT:
-            # cap runaway track creation on noisy crowd detections
-            worst = max(self.tracks.keys(), key=lambda tid: self.tracks[tid]['missed'])
-            _track_debug(f'evict id={worst}')
-            del self.tracks[worst]
-
-        face_urects = []
-        for tid in sorted(self.tracks.keys()):
-            track = self.tracks[tid]
-
-            if tid in track_rect:
-                rect = rects[track_rect[tid]]
-
-                if temporal_smoothing != 1:
-                    if not is_frame_reemitted or len(track['buf']) == 0:
-                        # stale history from before a long absence should not be averaged in
-                        if track['missed'] > 2:
-                            track['buf'] = []
-                        track['buf'].append( rect.as_4pts() )
-
-                    if len(track['buf']) != 0:
-                        track['buf'] = track['buf'][-temporal_smoothing:]
-                        face_urect = FRect.from_4pts ( np.mean(track['buf'],0 ) )
-                    else:
-                        face_urect = rect
-                else:
-                    face_urect = rect
-
-                new_bbox = face_urect.as_ltrb_bbox()
-                track['vel'] = 0.6*track['vel'] + 0.4*(new_bbox - track['bbox'])
-                track['bbox'] = new_bbox
-                track['out_pts'] = face_urect.as_4pts()
-                track['missed'] = 0
-                face_urects.append(face_urect)
-
-            elif not is_frame_reemitted:
-                track['missed'] += 1
-                if track['missed'] > self.TRACK_MAX_MISSED:
-                    del self.tracks[tid]    # ids monotonically grow, never reused
-                    _track_debug(f'expire id={tid}')
-                    continue
-                if track['missed'] <= self.TRACK_MISSED_HOLD:
-                    # face briefly lost: hold its slot with the last known position
-                    _track_debug(f'miss id={tid} n={track["missed"]}')
-                    face_urects.append( FRect.from_4pts(track['out_pts']) )
-                elif track['missed'] == self.TRACK_MISSED_HOLD + 1:
-                    # dormant: freeze velocity so a much later re-acquisition
-                    # matches against the true last position, not a phantom
-                    # extrapolation, and stop counting this track's idle frames
-                    # in the debug stream
-                    track['vel'] = np.zeros(4, np.float32)
-                    _track_debug(f"dormant id={tid} first_pt={track['out_pts'][0]}")
-
-            else:
-                # re-emitted frame (paused video): keep the last output stable,
-                # but dormant tracks stay silent like in the miss branch
-                if track['missed'] <= self.TRACK_MISSED_HOLD:
-                    face_urects.append( FRect.from_4pts(track['out_pts']) )
-
-        if max_faces != 0 and len(face_urects) > max_faces:
-            face_urects = face_urects[:max_faces]
-
-        return face_urects
 
     def on_tick(self):
         state, cs = self.get_state(), self.get_control_sheet()
@@ -442,39 +236,43 @@ class FaceDetectorWorker(BackendWorker):
                         # to list of FaceURect
                         rects = [ FRect.from_ltrb( (l/W, t/H, r/W, b/H) ) for l,t,r,b in rects ]
 
-                        track_face_ids = detector_state.track_face_ids if detector_state.track_face_ids is not None else True
-                        temporal_smoothing = detector_state.temporal_smoothing
+                        # sort
+                        if detector_state.sort_by == FaceSortBy.LARGEST:
+                            rects = FRect.sort_by_area_size(rects)
+                        elif detector_state.sort_by == FaceSortBy.DIST_FROM_CENTER:
+                            rects = FRect.sort_by_dist_from_2D_point(rects, 0.5, 0.5)
+                        elif detector_state.sort_by == FaceSortBy.LEFT_RIGHT:
+                            rects = FRect.sort_by_dist_from_horizontal_point(rects, 0)
+                        elif detector_state.sort_by == FaceSortBy.RIGHT_LEFT:
+                            rects = FRect.sort_by_dist_from_horizontal_point(rects, 1)
+                        elif detector_state.sort_by == FaceSortBy.TOP_BOTTOM:
+                            rects = FRect.sort_by_dist_from_vertical_point(rects, 0)
+                        elif detector_state.sort_by == FaceSortBy.BOTTOM_TOP:
+                            rects = FRect.sort_by_dist_from_vertical_point(rects, 1)
 
-                        if track_face_ids:
-                            face_urects = self._track_faces(rects, detector_state.sort_by,
-                                                            temporal_smoothing, is_frame_reemitted,
-                                                            detector_state.max_faces)
-                        else:
-                            # legacy: face_id is just the per-frame sort position
-                            face_urects = self._sort_rects(rects, detector_state.sort_by)
-
+                        if len(rects) != 0:
                             max_faces = detector_state.max_faces
-                            if max_faces != 0 and len(face_urects) > max_faces:
-                                face_urects = face_urects[:max_faces]
+                            if max_faces != 0 and len(rects) > max_faces:
+                                rects = rects[:max_faces]
 
-                            if temporal_smoothing != 1 and len(face_urects) != 0:
-                                if len(self.temporal_rects) != len(face_urects):
-                                    self.temporal_rects = [ [] for _ in range(len(face_urects)) ]
+                            if detector_state.temporal_smoothing != 1:
+                                if len(self.temporal_rects) != len(rects):
+                                    self.temporal_rects = [ [] for _ in range(len(rects)) ]
 
-                                for face_id, face_urect in enumerate(face_urects):
+                            for face_id, face_urect in enumerate(rects):
+                                if detector_state.temporal_smoothing != 1:
                                     if not is_frame_reemitted or len(self.temporal_rects[face_id]) == 0:
                                         self.temporal_rects[face_id].append( face_urect.as_4pts() )
 
-                                    self.temporal_rects[face_id] = self.temporal_rects[face_id][-temporal_smoothing:]
+                                    self.temporal_rects[face_id] = self.temporal_rects[face_id][-detector_state.temporal_smoothing:]
 
-                                    face_urects[face_id] = FRect.from_4pts ( np.mean(self.temporal_rects[face_id],0 ) )
+                                    face_urect = FRect.from_4pts ( np.mean(self.temporal_rects[face_id],0 ) )
 
-                        for face_urect in face_urects:
-                            if face_urect.get_area() != 0:
-                                fsi = BackendFaceSwapInfo()
-                                fsi.image_name = frame_image_name
-                                fsi.face_urect = face_urect
-                                bcd.add_face_swap_info(fsi)
+                                if face_urect.get_area() != 0:
+                                    fsi = BackendFaceSwapInfo()
+                                    fsi.image_name = frame_image_name
+                                    fsi.face_urect = face_urect
+                                    bcd.add_face_swap_info(fsi)
 
                     self.stop_profile_timing()
                     self.pending_bcd = bcd
@@ -495,7 +293,6 @@ class Sheet:
             self.detector_type = lib_csw.DynamicSingleSwitch.Client()
             self.device = lib_csw.DynamicSingleSwitch.Client()
             self.sort_by = lib_csw.DynamicSingleSwitch.Client()
-            self.track_face_ids = lib_csw.Flag.Client()
             self.fixed_window_size = lib_csw.Number.Client()
             self.threshold = lib_csw.Number.Client()
             self.max_faces = lib_csw.Number.Client()
@@ -507,7 +304,6 @@ class Sheet:
             self.detector_type = lib_csw.DynamicSingleSwitch.Host()
             self.device = lib_csw.DynamicSingleSwitch.Host()
             self.sort_by = lib_csw.DynamicSingleSwitch.Host()
-            self.track_face_ids = lib_csw.Flag.Host()
             self.fixed_window_size = lib_csw.Number.Host()
             self.threshold = lib_csw.Number.Host()
             self.max_faces = lib_csw.Number.Host()
@@ -518,7 +314,6 @@ class DetectorState(BackendWorkerState):
     threshold : float = None
     max_faces : int = None
     sort_by : FaceSortBy = None
-    track_face_ids : bool = None
     temporal_smoothing : int = None
 
 class CenterFaceState(BackendWorkerState):
