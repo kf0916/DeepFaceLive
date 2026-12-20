@@ -254,7 +254,8 @@ class StreamOutputWorker(BackendWorker):
         font_scale = max(0.5, h/500.0)
 
         for fsi in fsis:
-            l, t, r, b = fsi.face_urect.as_ltrb_bbox( (w_frame, h) ).astype(np.int32)
+            # as_ltrb_bbox despite its name returns (l, r, t, b)
+            l, r, t, b = fsi.face_urect.as_ltrb_bbox( (w_frame, h) ).astype(np.int32)
             for ox in x_offsets:
                 cv2.rectangle(img, (l+ox, t), (r+ox, b), color, thickness)
                 cv2.putText(img, f'{fsi.track_id}', (int(l)+ox+thickness, max(int(t)-thickness*2, int(font_scale*14))),
