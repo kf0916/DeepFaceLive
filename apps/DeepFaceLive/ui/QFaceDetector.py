@@ -5,6 +5,7 @@ from xlib import qt as qtx
 
 from ..backend import FaceDetector
 from .widgets.QBackendPanel import QBackendPanel
+from .widgets.QCheckBoxCSWFlag import QCheckBoxCSWFlag
 from .widgets.QComboBoxCSWDynamicSingleSwitch import \
     QComboBoxCSWDynamicSingleSwitch
 from .widgets.QLabelPopupInfo import QLabelPopupInfo
@@ -46,6 +47,9 @@ class QFaceDetector(QBackendPanel):
         q_sort_by_label    = QLabelPopupInfo(label=L('@QFaceDetector.sort_by'), popup_info_text=L('@QFaceDetector.help.sort_by') )
         q_sort_by            = QComboBoxCSWDynamicSingleSwitch(cs.sort_by, reflect_state_widgets=[q_sort_by_label])
 
+        q_track_face_ids_label = QLabelPopupInfo(label=L('@QFaceDetector.track_face_ids'), popup_info_text=L('@QFaceDetector.help.track_face_ids') )
+        q_track_face_ids       = QCheckBoxCSWFlag(cs.track_face_ids, reflect_state_widgets=[q_track_face_ids_label])
+
         q_temporal_smoothing_label = QLabelPopupInfo(label=L('@QFaceDetector.temporal_smoothing'), popup_info_text=L('@QFaceDetector.help.temporal_smoothing') )
         q_temporal_smoothing = QSpinBoxCSWNumber(cs.temporal_smoothing, reflect_state_widgets=[q_temporal_smoothing_label])
 
@@ -65,6 +69,8 @@ class QFaceDetector(QBackendPanel):
         row += 1
         grid_l.addLayout( qtx.QXHBoxLayout([q_max_faces_label, 5, q_max_faces]), row, 0, 1, 2, alignment=qtx.AlignRight | qtx.AlignVCenter)
         grid_l.addLayout( qtx.QXHBoxLayout([q_sort_by_label, 5,q_sort_by]), row, 2, 1,2, alignment=qtx.AlignLeft | qtx.AlignVCenter)
+        row += 1
+        grid_l.addLayout( qtx.QXHBoxLayout([q_track_face_ids_label, 5, q_track_face_ids]), row, 0, 1, 4, alignment=qtx.AlignCenter)
         row += 1
         grid_l.addLayout( qtx.QXHBoxLayout([q_temporal_smoothing_label, 5, q_temporal_smoothing]), row, 0, 1, 4, alignment=qtx.AlignCenter)
         row += 1

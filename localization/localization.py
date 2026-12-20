@@ -509,6 +509,24 @@ class Localization:
                 'ja-JP' : '顔の並べ替え方式で、例えば「右から左」だと画角の右端の顔から0、1、2のように番号を振り当てて並び替えます',
                 'de-DE' : 'Sortiert die Gesichter nach Methode. Zum Beispiel wird bei "RECHTS NACH LINKS" das Gesicht mit der ID 0 ganz rechts auf dem Bildschirm angezeigt.'},
 
+    'QFaceDetector.track_face_ids':{
+                'en-US' : 'Lock face IDs',
+                'ru-RU' : 'Фиксация ID лиц',
+                'zh-CN' : '锁定人脸ID',
+                'es-ES' : 'Bloquear ID de caras',
+                'it-IT' : 'Blocca ID volti',
+                'ja-JP' : '顔IDを固定',
+                'de-DE' : 'Face-IDs sperren'},
+
+    'QFaceDetector.help.track_face_ids':{
+                'en-US' : 'Keep each Face ID bound to the same person across frames using IoU tracking, so faces swapping positions no longer swap the swap target. Faces that disappear for a short time get their previous Face ID back. The sort method only numbers newly appearing faces.',
+                'ru-RU' : 'Каждый ID лица привязывается к одному и тому же человеку по IoU-трекингу, поэтому поменявшие места лица больше не меняют цель замены. На короткое время исчезнувшие лица получают свой прежний ID. Метод сортировки нумерует только вновь появившиеся лица.',
+                'zh-CN' : '通过 IoU 追踪让每个 Face ID 跨帧绑定同一个人，人脸交换位置不再导致换脸目标切换。短暂消失的人脸会恢复原来的 Face ID。排序方法仅对新出现的人脸编号。',
+                'es-ES' : 'Mantiene cada ID de cara vinculado a la misma persona entre fotogramas mediante seguimiento IoU, de modo que las caras que intercambian posiciones ya no intercambian el objetivo. Las caras que desaparecen brevemente recuperan su ID anterior. El método de ordenación solo numera las caras recién aparecidas.',
+                'it-IT' : 'Mantiene ogni ID volto legato alla stessa persona tra i fotogrammi tramite tracciamento IoU: le facce che scambiano le posizioni non scambiano più il bersaglio. Le facce che scompaiono brevemente recuperano il loro ID precedente. Il metodo di ordinamento numera solo le facce di nuova comparsa.',
+                'ja-JP' : 'IoUトラッキングで各顔IDをフレーム間で同一人物に固定します。顔が入れ替わってもswap対象が切り替わりません。一時的に消えた顔は以前のIDを復元します。並べ替え方式是新しく現れた顔の番号付けにのみ使われます。',
+                'de-DE' : 'Jede Face-ID wird per IoU-Tracking über Bilder hinweg an dieselbe Person gebunden, damit getauschte Positionen nicht mehr das Wechselziel tauschen. Kurz verschwundene Gesichter erhalten ihre alte ID zurück. Die Sortiermethode nummeriert nur neu auftauchende Gesichter.'},
+
     'QFaceDetector.temporal_smoothing':{
                 'en-US' : 'Temporal smoothing',
                 'ru-RU' : 'Сглаживание по времени',
