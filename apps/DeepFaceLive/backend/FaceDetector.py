@@ -502,6 +502,16 @@ class FaceDetectorWorker(BackendWorker):
                             lock_track = detector_state.lock_track if detector_state.lock_track is not None else False
                             if lock_track:
                                 lock_track_id = detector_state.lock_track_id if detector_state.lock_track_id is not None else 0
+                                if lock_track_id not in self.tracks and len(tracked) != 0:
+                                    # the locked id was never acquired (default 0)
+                                    # or the person was forgotten / the backend
+                                    # restarted: grab the most senior visible
+                                    # person instead of swapping nobody
+                                    lock_track_id = tracked[0][0]
+                                    detector_state.lock_track_id = lock_track_id
+                                    cs.lock_track_id.set_number(lock_track_id)
+                                    self.save_state()
+                                    _track_debug(f'lock rebind -> id={lock_track_id}')
                                 tracked = [ (tid, urect) for tid, urect in tracked if tid == lock_track_id ]
 
                             max_faces = detector_state.max_faces
