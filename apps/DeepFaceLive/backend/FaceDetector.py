@@ -272,7 +272,6 @@ class FaceDetectorWorker(BackendWorker):
     # tighter gate churns one new track per few frames and parks zombies
     TRACK_DIST_THRESHOLD = 1.5
     TRACK_MAX_COUNT = 64
-    _track_cfg_logged = False
 
     def _sort_rects(self, rects, sort_by):
         if sort_by == FaceSortBy.LARGEST:
@@ -442,20 +441,6 @@ class FaceDetectorWorker(BackendWorker):
 
                         # to list of FaceURect
                         rects = [ FRect.from_ltrb( (l/W, t/H, r/W, b/H) ) for l,t,r,b in rects ]
-
-                        if os.environ.get('DFL_TRACK_DEBUG'):
-                            # raw detector view per frame: lets an offline analysis
-                            # rebuild what the detector saw vs what tracking emitted
-                            if not FaceDetectorWorker._track_cfg_logged:
-                                FaceDetectorWorker._track_cfg_logged = True
-                                _track_debug(f"cfg th={float(detector_state.threshold):.2f} "
-                                             f"fws={int(detector_state.fixed_window_size)} "
-                                             f"max_faces={int(detector_state.max_faces)} "
-                                             f"sort={int(detector_state.sort_by)} "
-                                             f"lock={detector_state.track_face_ids}")
-                            _track_debug('det n=%d ' % len(rects) + ' | '.join(
-                                '%.2f,%.2f w%.3f' % ((l+r)*0.5, (t+b)*0.5, r-l)
-                                for l, r, t, b in (rc.as_ltrb_bbox() for rc in rects)))
 
                         track_face_ids = detector_state.track_face_ids if detector_state.track_face_ids is not None else True
                         temporal_smoothing = detector_state.temporal_smoothing
