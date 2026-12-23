@@ -8,6 +8,11 @@
 
 </td></tr>
 </table>
+
+> **Prebuilt Windows (NVIDIA) downloads: [Releases](https://github.com/kf0916/DeepFaceLive/releases)**
+>
+> This fork adds **Face Tracking** (persistent face track IDs shown in preview) and **Face Lock** (swap only the locked face), plus sort-by hotkeys (`q/s/a/d/w/x`) and spacebar pause/play for video sources.
+
 <table align="center" border="0">
 
 <tr><td colspan=2 align="center">
