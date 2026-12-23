@@ -483,7 +483,10 @@ def build_deepfacelive_windows(release_dir, cache_dir, python_ver='3.11.9', back
     builder.install_pip_package('protobuf==4.25.3')
     builder.install_pip_package('opencv-python==4.10.0.84')
     builder.install_pip_package('opencv-contrib-python==4.10.0.84')
-    builder.install_pip_package('pyqt6==6.5.1 PyQt6-Qt6==6.5.1')
+    # Qt 6.5.1 predates the PyQt6 releases used by the dev venv and the official
+    # NVIDIA release (both ship Qt 6.9.0 DLLs); keep the pins in sync with what is
+    # actually validated at runtime.
+    builder.install_pip_package('pyqt6==6.9.0 PyQt6-Qt6==6.9.0')
     builder.install_pip_package('onnx==1.16.2')
 
     if backend == 'cuda':
